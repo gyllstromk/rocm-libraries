@@ -180,7 +180,7 @@ namespace rocRoller
             case AllocatorScheme::FirstFit:
                 return findFreeFirstFit(count, options);
             case AllocatorScheme::PerfectFit:
-                return findFreePerfectFit(count, options);
+                return tryPerfectFit(count, options);
             default:
                 Throw<FatalError>("Allocator scheme not implemented.");
             }
@@ -221,14 +221,13 @@ namespace rocRoller
             return rv;
         }
 
-        inline std::vector<int>
-            Allocator::findFreePerfectFit(int count, AllocationOptions const& options) const
+        inline std::vector<int> Allocator::tryPerfectFit(int                      count,
+                                                         AllocationOptions const& options) const
         {
             AssertFatal(options.alignment <= options.contiguousChunkWidth,
                         "Not yet supported",
                         ShowValue(options));
-            AssertFatal(
-                count > 0, "Invalid register count for findFreePerfectFit", ShowValue(count));
+            AssertFatal(count > 0, "Invalid register count for tryPerfectFit", ShowValue(count));
 
             std::vector<int> rv;
             rv.reserve(count);
@@ -239,83 +238,116 @@ namespace rocRoller
             // Remaining number of registers left to handle
             int currentCount = count;
 
-            // Free blocks that can be used. {start, size}
-            std::vector<std::pair<int, int>> candidates;
-
-            // Loop through register collection and pick out appropriate free blocks
-            int candidateIdx = 0;
-            while(candidateIdx >= 0 && candidateIdx < m_registers.size())
-            {
-                auto candidate = findContiguousRange(candidateIdx, width, options, rv);
-                candidateIdx   = candidate.first;
-                if(candidateIdx >= 0)
-                {
-                    candidates.push_back(candidate);
-                    candidateIdx += candidate.second;
-                }
-            }
-
             while(currentCount > 0)
             {
-                // Have we found a place for the current chunk?
-                bool found = false;
-
                 // If the last chunk is smaller than the given width, allocate what's left
                 width = std::min(width, currentCount);
 
-                for(auto& [idx, blockSize] : candidates)
+                // Gather all candidate holes (not including trailing space at end of register pool)
+                // Each candidate is {startIndex, blockSize}
+                std::vector<std::pair<int, int>> candidates;
+                int                              candidateIdx = 0;
+                std::pair<int, int>              endCandidate = {-1, 0};
+                while(static_cast<size_t>(candidateIdx) < m_registers.size())
                 {
-                    // Check for perfect fit
+                    auto candidate = findContiguousRange(candidateIdx, width, options, rv);
+                    candidateIdx   = candidate.first;
+                    int blockSize  = candidate.second;
+                    int blockEnd   = candidateIdx + blockSize;
+
+                    // No more candidates
+                    if(candidateIdx < 0)
+                        break;
+
+                    // Save last candidate index
+                    if(blockEnd >= m_registers.size())
+                    {
+                        endCandidate = candidate;
+                        break;
+                    }
+
+                    // Only include large enough blocks
+                    if(blockSize >= width)
+                        candidates.push_back(candidate);
+
+                    candidateIdx = blockEnd;
+                }
+
+                bool found = false;
+
+                // 1. Look for perfect fit (exact size match)
+                for(auto const& [idx, blockSize] : candidates)
+                {
                     if(blockSize == width)
                     {
                         std::vector<int> indices(width);
                         std::iota(indices.begin(), indices.end(), idx);
                         rv.insert(rv.end(), indices.begin(), indices.end());
-
-                        // Update candidate
-                        blockSize = 0;
-
                         found = true;
                         break;
                     }
                 }
 
-                // If a perfect fit was not found, use any other block
+                // 2. Look for perfect alignment (no gap created) at start or end of a hole
                 if(!found)
                 {
-                    for(auto& [idx, blockSize] : candidates)
+                    for(auto const& [idx, blockSize] : candidates)
                     {
-                        if(blockSize < width)
+                        // Check start: perfect alignment means no gap before idx
+                        // This is true if idx == 0 or register at (idx-1) is not free
+                        // (i.e., the hole starts right after a used register)
+                        bool startAligned = (idx == 0) || !isFree(idx - 1);
+
+                        if(startAligned)
                         {
-                            continue;
+                            std::vector<int> indices(width);
+                            std::iota(indices.begin(), indices.end(), idx);
+                            rv.insert(rv.end(), indices.begin(), indices.end());
+                            found = true;
+                            break;
                         }
 
+                        // Check end: see if we can allocate at the end without creating a gap
+                        int endStart        = idx + blockSize - width;
+                        int alignedEndStart = align(endStart, options);
+                        // Perfect alignment at end means the aligned position equals the natural end position
+                        bool endAligned = (alignedEndStart == endStart);
+
+                        if(endAligned)
+                        {
+                            std::vector<int> indices(width);
+                            std::iota(indices.begin(), indices.end(), endStart);
+                            rv.insert(rv.end(), indices.begin(), indices.end());
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+
+                // 3. Allocate at start of a candidate (may create alignment gap)
+                if(!found)
+                {
+                    for(auto const& [idx, blockSize] : candidates)
+                    {
+                        // Allocate from the start (idx is already aligned)
                         std::vector<int> indices(width);
-
-                        // Try to use the end of this free block
-                        int start = align(idx + blockSize - width, options);
-
-                        // Check if chunk is outside of block, or if it runs up against the end of the total number of registers
-                        // The equal check in `start + width >= m_registers.size()`
-                        // is to avoid increasing register high-water mark by not allocating the last register
-                        if(start + width > idx + blockSize || start + width >= m_registers.size())
-                        {
-                            // Should not use end of block, revert to using beginning
-                            start = idx;
-
-                            // Update candidate
-                            idx += width;
-                        }
-
-                        std::iota(indices.begin(), indices.end(), start);
-                        rv.insert(rv.begin(), indices.begin(), indices.end());
-
-                        // Update candidate
-                        blockSize -= width;
-
+                        std::iota(indices.begin(), indices.end(), idx);
+                        rv.insert(rv.end(), indices.begin(), indices.end());
                         found = true;
-
                         break;
+                    }
+                }
+
+                // 4. Last resort: allocate at the end of the register space
+                if(!found)
+                {
+                    if(endCandidate.first >= 0 && endCandidate.second >= width)
+                    {
+                        int              start = endCandidate.first;
+                        std::vector<int> indices(width);
+                        std::iota(indices.begin(), indices.end(), start);
+                        rv.insert(rv.end(), indices.begin(), indices.end());
+                        found = true;
                     }
                 }
 
