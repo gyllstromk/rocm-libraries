@@ -119,8 +119,15 @@ namespace rocRoller
         auto        argPtr         = argumentPointer();
         auto const& launchTimeOnly = m_kernel->launchTimeOnlyArguments();
 
+        // Sort arguments by size (descending)
+        auto sortedArgs = args;
+        std::stable_sort(sortedArgs.begin(), sortedArgs.end(), [](auto const& a, auto const& b) {
+            return a.size > b.size;
+        });
+        co_yield Instruction::Comment("Loading arguments sorted by alignment (largest first)");
+
         // TODO: coalesce loads when possible
-        for(auto const& arg : args)
+        for(auto const& arg : sortedArgs)
         {
             // Skip loading arguments that are only used at launch time
             // (for expression evaluation) and not during kernel execution
