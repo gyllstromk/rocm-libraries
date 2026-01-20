@@ -142,6 +142,12 @@ NB_MODULE(origami, m) {
       .def_rw("a_mx_block_size", &origami::problem_t::a_mx_block_size)
       .def_rw("b_mx_block_size", &origami::problem_t::b_mx_block_size);
 
+  nanobind::class_<origami::staggerU_t>(m, "staggerU_t")
+      .def(nanobind::init<>())
+      .def_rw("staggerUMapping", &origami::staggerU_t::staggerUMapping)
+      .def_rw("staggerU", &origami::staggerU_t::staggerU)
+      .def_rw("staggerUStrideShift", &origami::staggerU_t::staggerUStrideShift);
+
   nanobind::class_<hardware_t>(m, "hardware_t")
       .def(nanobind::init<hardware_t::architecture_t,
                           size_t,
@@ -193,14 +199,24 @@ NB_MODULE(origami, m) {
         "algorithm"_a,
         "max_cus"_a = 0,
         "Select best grid size for the given configuration");
+
   m.def("select_workgroup_mapping",
         &origami::select_workgroup_mapping,
         "problem"_a,
         "hardware"_a,
         "config"_a,
         "skGrid"_a,
-
         "Select best workgroup mapping");
+
+  m.def("select_staggerU",
+        &origami::select_staggerU,
+        "problem"_a,
+        "hardware"_a,
+        "config"_a,
+        "skGrid"_a,
+        "wgm"_a,
+        "Select best staggerU parameters");
+
   m.def("rank_configs",
         &origami::rank_configs,
         "problem"_a,
@@ -214,7 +230,6 @@ NB_MODULE(origami, m) {
         "K"_a,
         "hardware"_a,
         "configs"_a,
-
         "Select best configuration for M,N,K dimensions");
   m.def("select_topk_configs",
         &origami::select_topk_configs,
@@ -222,14 +237,12 @@ NB_MODULE(origami, m) {
         "hardware"_a,
         "configs"_a,
         "topk"_a,
-
         "Select topk configurations");
   m.def("compute_perf_gflops",
         &origami::compute_perf_gflops,
         "hardware"_a,
         "problem"_a,
         "latency"_a,
-
         "Compute performance in GFLOPS");
 
   // StreamK functions
