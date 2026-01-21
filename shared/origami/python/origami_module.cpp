@@ -178,9 +178,11 @@ NB_MODULE(origami, m) {
         "This gets a hardware object for a device.");
 
   m.def("datatype_to_bits", &origami::datatype_to_bits, "Return the number of bits in a datatype");
+  
   m.def("string_to_datatype",
         &origami::string_to_datatype,
         "Convert a string representation of a datatype into data_type_t enum");
+
   m.def("datatype_to_string",
         &origami::datatype_to_string,
         "Convert data_type_t enum to string representation");
@@ -191,6 +193,7 @@ NB_MODULE(origami, m) {
         "hardware"_a,
         "configs"_a,
         "Select best configuration based on problem and hardware");
+
   m.def("select_grid_size",
         &origami::streamk::select_grid_size,
         "problem"_a,
@@ -223,6 +226,7 @@ NB_MODULE(origami, m) {
         "hardware"_a,
         "configs"_a,
         "Rank configurations by performance");
+
   m.def("select_config_mnk",
         &origami::select_config_mnk,
         "M"_a,
@@ -231,6 +235,7 @@ NB_MODULE(origami, m) {
         "hardware"_a,
         "configs"_a,
         "Select best configuration for M,N,K dimensions");
+
   m.def("select_topk_configs",
         &origami::select_topk_configs,
         "problem"_a,
@@ -238,6 +243,7 @@ NB_MODULE(origami, m) {
         "configs"_a,
         "topk"_a,
         "Select topk configurations");
+
   m.def("compute_perf_gflops",
         &origami::compute_perf_gflops,
         "hardware"_a,
