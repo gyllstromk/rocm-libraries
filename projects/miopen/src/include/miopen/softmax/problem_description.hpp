@@ -3,7 +3,10 @@
 
 #pragma once
 
-#include "miopen/sqlite_db.hpp"
+#include <miopen/config.h>
+#if MIOPEN_ENABLE_SQLITE
+#include <miopen/sqlite_db.hpp>
+#endif
 #include <miopen/problem_description_base.hpp>
 #include <miopen/tensor.hpp>
 #include <miopen/mlo_internal.hpp>
