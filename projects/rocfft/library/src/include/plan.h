@@ -45,6 +45,12 @@ constexpr size_t PowMax()
     return u;
 }
 
+enum class rocfft_io
+{
+    INPUT,
+    OUTPUT
+};
+
 // types of grid layouts for global transpositions
 enum class grid_layout
 {
@@ -65,6 +71,67 @@ static inline bool IsPow(size_t u)
 
 struct rocfft_brick_t
 {
+    rocfft_brick_t()                      = default;
+    rocfft_brick_t(const rocfft_brick_t&) = default;
+    rocfft_brick_t& operator=(const rocfft_brick_t&) = default;
+    rocfft_brick_t(rocfft_brick_t&&)                 = default;
+    rocfft_brick_t& operator=(rocfft_brick_t&&) = default;
+
+    /**
+     * @brief Construct a new rocfft_brick_t object that's capturing a
+     * single-device plan's input or output data layout. The brick's
+     * location is set to match the plan's
+     * 
+     * @param[in] single_device_plan single-device execution plan of whose
+     * I/O data layout is to be considered
+     * @param[in] io indicates if the constructed brick must capture the
+     * input (`io == rocfft_io::INPUT`) or output (`io == rocfft_io::OUTPUT`)
+     * data layout of the single-device execution plan. No other value is
+     * allowed for io.
+     */
+    rocfft_brick_t(const ExecPlan& single_device_plan, rocfft_io io)
+    {
+        if(io != rocfft_io::INPUT && io != rocfft_io::OUTPUT)
+            throw std::invalid_argument("unknown io argument in rocfft_brick_t constructor");
+        if(!single_device_plan.rootPlan)
+            throw std::invalid_argument("rootPlan member must be set to determine the I/O data "
+                                        "layout of an execution plan");
+        const auto& root_plan = *single_device_plan.rootPlan;
+        if(io == rocfft_io::INPUT)
+        {
+            upper  = root_plan.length;
+            stride = root_plan.inStride;
+            upper.push_back(root_plan.batch);
+            stride.push_back(root_plan.iDist);
+            lower.resize(upper.size(), 0);
+            location = single_device_plan.location;
+        }
+        else
+        {
+            upper  = root_plan.outputLength;
+            stride = root_plan.outStride;
+            upper.push_back(root_plan.batch);
+            stride.push_back(root_plan.oDist);
+            lower.resize(upper.size(), 0);
+            location = single_device_plan.location;
+        }
+    }
+
+    /**
+     * @brief Construct a new rocfft_brick_t object capturing a contiguous data layout
+     * for the given lengths.
+     * 
+     * @param[in] lengths self-explanatory
+     * @param[in] loc location of constructed brick (device 0 on rank 0 if unspecified)
+     */
+    rocfft_brick_t(const std::vector<size_t>& lengths, rocfft_location_t loc = {0, 0})
+        : lower(lengths.size(), 0)
+        , upper(lengths)
+        , location(loc)
+    {
+        stride = contiguous_strides();
+    }
+
     // all vectors here are column-major, with same length as FFT
     // dimension + 1 (for batch dimension)
     rocfft_brick_t(const size_t*            field_lower,
@@ -122,11 +189,46 @@ struct rocfft_brick_t
     // contiguous.
     std::vector<size_t> contiguous_strides() const;
 
-    // return true if this brick is contiguous in the specified field
-    bool is_contiguous_in_field(const std::vector<size_t>& field_length) const;
+    /**
+     * @brief check if this brick covers a contiguous chunk of data of
+     * layout represented by another brick, i.e., if
+     * - both bricks have identical strides along all non-trivial dimensions;
+     * - both bricks have identical coordinates along all dimensions except
+     *   for `other`'s slowest-varying dimension;
+     * - `other` contains this brick.
+     * 
+     * @param[in] other brick in which the continuous inclusion of this
+     * object is verified.
+     * 
+     * NOTE: The location of either brick if irrelevant to this function.
+     */
+    bool covers_continuous_chunk_of(const rocfft_brick_t& other) const;
+
+    /**
+     * @brief compute the offset of this brick's first element in the
+     * data layout represented by another brick (which must logically
+     * contain this brick). Brick locations are ignored (irrelevant to
+     * the logic).
+     * 
+     * @param[in] other brick containing the calling object's span.
+     * @return size_t the offset of this brick's first element into the
+     * data layout represented by `other` (in number of data layout's
+     * base elements, which is assumed common to both bricks).
+     */
+    size_t offset_in(const rocfft_brick_t& other) const;
 
     // compute offset of this brick, given the field's stride
     size_t offset_in_field(const std::vector<size_t>& fieldStride) const;
+
+    inline size_t rank() const
+    {
+        return lower.size();
+    }
+
+    /**
+     * @return the slowest-varying dimension of non-unit length
+     */
+    size_t slowest_varying_dim() const;
 
     bool operator==(const rocfft_brick_t& other) const
     {
@@ -326,27 +428,42 @@ private:
     // plan items can have void*'s that point to these buffers.
     std::multimap<rocfft_location_t, std::shared_ptr<InternalTempBuffer>> tempBuffers;
 
-    // gather a set of bricks to a field on the current device
-    std::vector<size_t> GatherBricksToField(rocfft_location_t                  destLocation,
-                                            const std::vector<rocfft_brick_t>& bricks,
-                                            rocfft_precision                   precision,
-                                            rocfft_array_type                  arrayType,
-                                            const std::vector<size_t>&         field_length,
-                                            const std::vector<size_t>&         field_stride,
-                                            BufferPtr                          output,
-                                            const std::vector<size_t>&         antecedents,
-                                            size_t                             elem_size);
+    /**
+     * @brief create the plan items required to gather the input data buffer(s) of a
+     * multi-device transform into the input buffer of the (single-device) execution
+     * plan (respecting that plan's input data layout).
+     * 
+     * @param[in] execution_plan single-device execution plan.
+     * @param[in] input_bricks input bricks, describing the data layout observed
+     * in every (user's) input buffer of the multi-device transform.
+     * @param[in] antecedents indices of the plan items that must complete before
+     * the gather steps may be initiated.
+     * @return std::vector<size_t> of indices of (created) plan items. When the
+     * corresponding plan items complete, the execution plan's input buffer is
+     * set for computations.
+     */
+    std::vector<size_t> CreateInputGatheringItems(const ExecPlan&                    execution_plan,
+                                                  const std::vector<rocfft_brick_t>& input_bricks,
+                                                  const std::vector<size_t>& antecedents = {});
 
-    // scatter a field on the current device to a set of bricks
-    std::vector<size_t> ScatterFieldToBricks(rocfft_location_t                  srcLocation,
-                                             BufferPtr                          input,
-                                             rocfft_precision                   precision,
-                                             rocfft_array_type                  arrayType,
-                                             const std::vector<size_t>&         field_length,
-                                             const std::vector<size_t>&         field_stride,
-                                             const std::vector<rocfft_brick_t>& bricks,
-                                             const std::vector<size_t>&         antecedents,
-                                             size_t                             elem_size);
+    /**
+     * @brief create the plan items required to scatter the output buffer of the
+     * (single-device) execution plan (respecting that plan's output data layout)
+     * into the output data buffer(s) of a multi-device transform.
+     * 
+     * @param[in] execution_plan single-device execution plan.
+     * @param[in] output_bricks output bricks, describing the data layout observed
+     * in every (user's) output buffer of the multi-device transform.
+     * @param[in] antecedents indices of the plan items that must complete before
+     * the scatter steps may be initiated. 
+     * @return std::vector<size_t> of indices of (created) plan items. When the
+     * corresponding plan items complete, the user's output buffers are set with
+     * the relevant transform's results.
+     */
+    std::vector<size_t>
+        CreateOutputScatteringItems(const ExecPlan&                    execution_plan,
+                                    const std::vector<rocfft_brick_t>& output_bricks,
+                                    const std::vector<size_t>&         antecedents);
 
     // Transpose the input field to the output field by adding work items
     // to the plan.  Antecedents are provided as a vector of item

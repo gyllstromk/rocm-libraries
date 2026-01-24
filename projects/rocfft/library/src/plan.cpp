@@ -39,11 +39,13 @@
 #include "rocfft_ostream.hpp"
 #include "rtc_kernel.h"
 #include "solution_map.h"
+#include "tree_node.h"
 #include "tuning_helper.h"
 #include "tuning_plan_tuner.h"
 
 #include <algorithm>
 #include <assert.h>
+#include <cstring>
 #include <functional>
 #include <cstring>
 #include <iterator>
@@ -578,36 +580,34 @@ bool rocfft_brick_t::is_contiguous() const
     return true;
 }
 
-bool rocfft_brick_t::is_contiguous_in_field(const std::vector<size_t>& field_length) const
+size_t rocfft_brick_t::slowest_varying_dim() const
 {
-    const auto brick_len = length();
-
-    // a contiguous brick in a field is shorter than field length
-    // only on the highest dimension (ignoring dimensions of
-    // length-1), and its strides must be consistent with contiguous
-    // storage of the field.
-    size_t shortDim        = std::numeric_limits<size_t>::max();
-    size_t highestNot1Dim  = std::numeric_limits<size_t>::max();
-    size_t expected_stride = 1;
-    for(size_t i = 0; i < brick_len.size(); ++i)
+    size_t ret = 0;
+    for(size_t dim = 1; dim < rank(); dim++)
     {
-        if(field_length[i] == 1)
-            continue;
-
-        highestNot1Dim = i;
-        if(brick_len[i] < field_length[i])
-        {
-            // another dim is already short?  this isn't contiguous
-            if(shortDim != std::numeric_limits<size_t>::max())
-                return false;
-            shortDim = i;
-        }
-        if(stride[i] != expected_stride)
-            return false;
-        expected_stride *= field_length[i];
+        if(upper[dim] > lower[dim] + 1 && stride[dim] > stride[ret])
+            ret = dim;
     }
+    return ret;
+}
 
-    return shortDim == highestNot1Dim;
+bool rocfft_brick_t::covers_continuous_chunk_of(const rocfft_brick_t& other) const
+{
+    if(rank() != other.rank())
+        return false; // base requirements unmet
+    if(rank() == 0)
+        return true; // both are empty bricks
+    bool ret = true;
+    for(size_t dim = 0; ret && dim < rank(); dim++)
+    {
+        if(dim == other.slowest_varying_dim())
+            ret &= lower[dim] >= other.lower[dim] && upper[dim] <= other.upper[dim];
+        else
+            ret &= lower[dim] == other.lower[dim] && upper[dim] == other.upper[dim];
+        // strides must be identical (unless it's a trivial unit length)
+        ret &= (upper[dim] == lower[dim] + 1 || stride[dim] == other.stride[dim]);
+    }
+    return ret;
 }
 
 rocfft_brick_t rocfft_brick_t::intersect(const rocfft_brick_t& other) const
@@ -628,6 +628,20 @@ bool rocfft_brick_t::equal_coords(const rocfft_brick_t& other) const
     return this->lower == other.lower && this->upper == other.upper;
 }
 
+size_t rocfft_brick_t::offset_in(const rocfft_brick_t& other) const
+{
+    if(rank() != other.rank())
+        std::invalid_argument(
+            "rocfft_brick_t::offset_in: current brick is not of same rank as the given brick.");
+    if(!equal_coords(intersect(other)))
+        std::invalid_argument("rocfft_brick_t::offset_in: current brick is not logically included "
+                              "in the given brick.");
+    size_t offset = 0;
+    for(size_t dim = 0; dim < rank(); dim++)
+        offset += (lower[dim] - other.lower[dim]) * other.stride[dim];
+
+    return offset;
+}
 size_t rocfft_brick_t::offset_in_field(const std::vector<size_t>& fieldStride) const
 {
     return std::inner_product(lower.begin(), lower.end(), fieldStride.begin(), 0);
@@ -1180,8 +1194,7 @@ struct TempBufferLease
         std::multimap<rocfft_location_t, std::shared_ptr<InternalTempBuffer>>& _tempBuffers,
         int                                                                    local_comm_rank,
         rocfft_location_t                                                      _location,
-        size_t                                                                 _elems,
-        size_t                                                                 _elem_size)
+        size_t                                                                 byte_size)
         : location(_location)
         , tempBuffers(&_tempBuffers)
     {
@@ -1195,12 +1208,11 @@ struct TempBufferLease
         }
 
         // return an existing buffer that's big enough, if one exists
-        const size_t alloc_size = _elems * _elem_size;
-        auto         i          = tempBuffers->lower_bound(location);
+        auto i = tempBuffers->lower_bound(location);
         if(i != tempBuffers->upper_bound(location))
         {
             // found a buffer, ensure it's big enough
-            i->second->set_size_bytes(alloc_size);
+            i->second->set_size_bytes(byte_size);
 
             // leasing out this temp buffer, remove it from the map
             buf = i->second;
@@ -1209,7 +1221,7 @@ struct TempBufferLease
         }
         // no buffer was found, allocate a new one
         buf = std::make_shared<InternalTempBuffer>(local_comm_rank);
-        buf->set_size_bytes(alloc_size);
+        buf->set_size_bytes(byte_size);
     }
     ~TempBufferLease()
     {
@@ -1324,286 +1336,297 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     return ret;
 }
 
-std::vector<size_t> rocfft_plan_t::GatherBricksToField(rocfft_location_t currentLocation,
-                                                       const std::vector<rocfft_brick_t>& bricks,
-                                                       rocfft_precision                   precision,
-                                                       rocfft_array_type                  arrayType,
-                                                       const std::vector<size_t>& field_length,
-                                                       const std::vector<size_t>& field_stride,
-                                                       BufferPtr                  output,
-                                                       const std::vector<size_t>& antecedents,
-                                                       size_t                     elem_size)
+std::vector<size_t>
+    rocfft_plan_t::CreateInputGatheringItems(const ExecPlan&                    execution_plan,
+                                             const std::vector<rocfft_brick_t>& input_bricks,
+                                             const std::vector<size_t>&         antecedents)
 {
-    std::vector<size_t>            outputPlanItems;
-    std::vector<TempBufferLease>   gatherPackBufs;
-    std::optional<TempBufferLease> gatherDestBuf;
-
-    std::vector<BufferPtr> inputBufs = GatherUserBuffers(BufferPtr::user_input, bricks);
+    if(!execution_plan.rootPlan)
+        throw std::logic_error("No root plan set in the execution plan communicated to "
+                               "rocfft_plan_t::CreateInputGatheringItems");
+    std::vector<size_t> gather_plan_items;
+    if(execution_plan.inputPtr.ptr_type() == BufferPtr::PtrType::PTR_USER_IN)
+    {
+        // no need to gather, input data is readily available to the root plan
+        return gather_plan_items;
+    }
 
     const auto local_comm_rank = get_local_comm_rank();
+    const auto input_buffers   = GatherUserBuffers(BufferPtr::user_input, input_bricks);
+    const auto input_elem_size = element_size(precision, desc.inArrayType);
+    // data layout to be observed by the final results of the data-gathering steps
+    const rocfft_brick_t single_dev_input_layout(execution_plan, rocfft_io::INPUT);
 
-    BufferPtr  gatherDest;
-    const bool gatherToTemp
-        = std::any_of(bricks.begin(), bricks.end(), [&](const rocfft_brick_t& brick) {
-              return !brick.is_contiguous() || !brick.is_contiguous_in_field(field_length);
-          });
-    if(gatherToTemp)
+    // Create node that captures data-gathering steps
+    std::unique_ptr<CommGather> gather_node;
+    if(std::all_of(input_bricks.begin(), input_bricks.end(), [&](const rocfft_brick_t& brick) {
+           return brick.covers_continuous_chunk_of(single_dev_input_layout);
+       }))
     {
-        // this is from source-rank to source-rank, before MPI comm.
-        gatherDestBuf
-            = std::make_optional<TempBufferLease>(tempBuffers,
-                                                  local_comm_rank,
-                                                  currentLocation,
-                                                  product(field_length.begin(), field_length.end()),
-                                                  elem_size);
-        gatherDest = BufferPtr::temp(gatherDestBuf->data());
-    }
-    else
-    {
-        gatherDest = output;
-    }
-
-    // Create gather operation
-    auto gatherPtr = std::make_unique<CommGather>(
-        local_comm_rank, precision, arrayType, currentLocation, gatherDest);
-    auto gather         = gatherPtr.get();
-    gather->description = "Gather " + std::to_string(bricks.size()) + " bricks";
-
-    // Add gather to the plan first - we will add operations to it later
-    size_t gatherIdx = AddMultiPlanItem(std::move(gatherPtr), antecedents);
-
-    // We'll be packing the brick data contiguously into the output,
-    // so keep track of how much of the output we've filled up.
-    // Track offset per location since we have one temp buffer per
-    // location.
-    std::map<rocfft_location_t, size_t> packOffsets;
-    size_t                              gatherOffset = 0;
-    for(size_t brickIdx = 0; brickIdx < bricks.size(); ++brickIdx)
-    {
-        const auto& brick = bricks[brickIdx];
-
-        // init offset for this location if it's not already
-        // initialized, and get a reference to this location's
-        // offset.
-        size_t& packOffset
-            = packOffsets.emplace(brick.location, static_cast<size_t>(0)).first->second;
-
-        if(brick.is_contiguous())
-        {
-            // Contiguous brick, just copy the data
-            gather->AddOperation(local_comm_rank,
-                                 {brick.location,
-                                  inputBufs[brickIdx],
-                                  0,
-                                  gatherToTemp ? gatherOffset : brick.offset_in_field(field_stride),
-                                  brick.count_elems()});
-        }
-        else
-        {
-            // Allocate temp memory for the pack
-            gatherPackBufs.emplace_back(
-                tempBuffers, local_comm_rank, brick.location, brick.count_elems(), elem_size);
-
-            // Brick is not contiguous, insert a pack node on the brick's device
-            std::string description = "pack brick " + std::to_string(brickIdx) + " before gather";
-            auto        packIdx
-                = AddMultiPlanItem(transpose_brick(local_comm_rank,
-                                                   brick.location,
-                                                   brick.length(),
+        // All inputs can be copied directly into the execution_plan's input buffer
+        gather_node              = std::make_unique<CommGather>(local_comm_rank,
                                                    precision,
-                                                   arrayType,
-                                                   inputBufs[brickIdx],
-                                                   0,
-                                                   brick.stride,
-                                                   BufferPtr::temp(gatherPackBufs.back().data()),
-                                                   packOffset,
-                                                   brick.contiguous_strides(),
-                                                   std::move(description)),
-                                   antecedents);
-            AddAntecedent(gatherIdx, packIdx);
-
-            gather->AddOperation(local_comm_rank,
-                                 {brick.location,
-                                  BufferPtr::temp(gatherPackBufs.back().data()),
-                                  0,
-                                  gatherOffset,
-                                  brick.count_elems()});
-        }
-
-        // if brick is not contiguous in the field, it was packed to
-        // be contiguous for communication.  unpack it so it's
-        // contiguous in the field.
-        if(!brick.is_contiguous() || !brick.is_contiguous_in_field(field_length))
+                                                   desc.inArrayType,
+                                                   execution_plan.location,
+                                                   execution_plan.inputPtr);
+        gather_node->description = "Gather input data of " + std::to_string(input_bricks.size())
+                                   + " bricks directly into single-device plan's input buffer";
+        for(size_t b_idx = 0; b_idx < input_bricks.size(); ++b_idx)
         {
-            std::string description = "unpack brick " + std::to_string(brickIdx) + " after gather";
-
-            outputPlanItems.push_back(
-                AddMultiPlanItem(transpose_brick(local_comm_rank,
-                                                 currentLocation,
-                                                 brick.length(),
-                                                 precision,
-                                                 arrayType,
-                                                 BufferPtr::temp(gatherDestBuf->data()),
-                                                 gatherOffset,
-                                                 brick.contiguous_strides(),
-                                                 output,
-                                                 brick.offset_in_field(field_stride),
-                                                 field_stride,
-                                                 std::move(description)),
-                                 {gatherIdx}));
+            const auto& ibrick = input_bricks[b_idx];
+            gather_node->AddOperation(local_comm_rank,
+                                      {ibrick.location,
+                                       input_buffers[b_idx],
+                                       /* srcOffset = */ 0,
+                                       ibrick.offset_in(single_dev_input_layout),
+                                       compute_ptrdiff(ibrick.length(), ibrick.stride)});
         }
-
-        packOffset += brick.count_elems();
-        gatherOffset += brick.count_elems();
-    }
-
-    if(outputPlanItems.empty())
-    {
-        // following items in the plan just depend on the gather completing
-        outputPlanItems.push_back(gatherIdx);
-    }
-    return outputPlanItems;
-}
-
-std::vector<size_t> rocfft_plan_t::ScatterFieldToBricks(rocfft_location_t          currentLocation,
-                                                        BufferPtr                  input,
-                                                        rocfft_precision           precision,
-                                                        rocfft_array_type          arrayType,
-                                                        const std::vector<size_t>& field_length,
-                                                        const std::vector<size_t>& field_stride,
-                                                        const std::vector<rocfft_brick_t>& bricks,
-                                                        const std::vector<size_t>& antecedents,
-                                                        size_t                     elem_size)
-{
-    std::vector<size_t>            outputPlanItems;
-    std::vector<TempBufferLease>   scatterPackBufs;
-    std::optional<TempBufferLease> scatterSrcBuf;
-
-    std::vector<BufferPtr> outputBufs = GatherUserBuffers(BufferPtr::user_output, bricks);
-
-    const auto local_comm_rank = get_local_comm_rank();
-
-    BufferPtr  scatterSrc;
-    const bool scatterFromTemp
-        = std::any_of(bricks.begin(), bricks.end(), [&](const rocfft_brick_t& b) {
-              return !b.is_contiguous_in_field(field_length);
-          });
-    if(scatterFromTemp)
-    {
-        scatterSrcBuf
-            = std::make_optional<TempBufferLease>(tempBuffers,
-                                                  local_comm_rank,
-                                                  currentLocation,
-                                                  product(field_length.begin(), field_length.end()),
-                                                  elem_size);
-        scatterSrc = BufferPtr::temp(scatterSrcBuf->data());
+        gather_plan_items.push_back(AddMultiPlanItem(std::move(gather_node), antecedents));
     }
     else
     {
-        scatterSrc = input;
-    }
+        // At least one of the inputs cannot be copied directly into the execution plan's
+        // input buffer. A temporary buffer is used to pack input buffers locally before
+        // transposing it to match the data layout that's expected by the execution plan.
+        const rocfft_brick_t packed_layout(single_dev_input_layout.length(),
+                                           execution_plan.location);
+        TempBufferLease      packing_temp_buffer(tempBuffers,
+                                            local_comm_rank,
+                                            execution_plan.location,
+                                            packed_layout.count_elems() * input_elem_size);
+        gather_node = std::make_unique<CommGather>(local_comm_rank,
+                                                   precision,
+                                                   desc.inArrayType,
+                                                   execution_plan.location,
+                                                   BufferPtr::temp(packing_temp_buffer.data()));
 
-    // create scatter operation
-    auto scatterPtr
-        = std::make_unique<CommScatter>(precision, arrayType, currentLocation, scatterSrc);
-    auto scatter         = scatterPtr.get();
-    scatter->description = "Scatter " + std::to_string(bricks.size()) + " bricks";
-
-    // add scatter to the multi-plan first, add operations afterwards
-    auto scatterIdx = AddMultiPlanItem(std::move(scatterPtr), antecedents);
-
-    // we'll be packing the brick data contiguously into the output,
-    // so keep track of how much of the output we've filled up
-    size_t scatterOffset = 0;
-
-    for(size_t brickIdx = 0; brickIdx < bricks.size(); ++brickIdx)
-    {
-        const auto& brick = bricks[brickIdx];
-
-        if(brick.is_contiguous_in_field(field_length))
+        gather_node->description = "Gather contiguously-packed input data chunks for "
+                                   + std::to_string(input_bricks.size()) + " bricks";
+        // save the raw pointer as gather_node will be moved below
+        auto gather_node_raw_ptr = gather_node.get();
+        // Add gather_node to the plan, operations are added to it below
+        const auto gatherIdx = AddMultiPlanItem(std::move(gather_node), antecedents);
+        // Devices may need to pack their data (locally) before having it transferred
+        // to packing_temp_buffer
+        std::vector<TempBufferLease> local_packed_chunk;
+        size_t                       packed_offset = 0;
+        for(size_t b_idx = 0; b_idx < input_bricks.size(); ++b_idx)
         {
-            // contiguous brick, just copy the data
-            scatter->AddOperation(
-                local_comm_rank,
-                {brick.location,
-                 outputBufs[brickIdx],
-                 scatterFromTemp ? scatterOffset : brick.offset_in_field(field_stride),
-                 0,
-                 brick.count_elems()});
-        }
-        else
-        {
-            // pack data to be contiguous
-            std::string description = "pack brick " + std::to_string(brickIdx) + " before scatter";
-
-            const auto brickLen = brick.length();
-            auto       packIdx  = AddMultiPlanItem(transpose_brick(local_comm_rank,
-                                                            currentLocation,
-                                                            brick.length(),
-                                                            precision,
-                                                            arrayType,
-                                                            input,
-                                                            brick.offset_in_field(field_stride),
-                                                            field_stride,
-                                                            BufferPtr::temp(scatterSrcBuf->data()),
-                                                            scatterOffset,
-                                                            brick.contiguous_strides(),
-                                                            std::move(description)),
-                                            antecedents);
-            AddAntecedent(scatterIdx, packIdx);
-
-            // Bricks are packed to be contiguous - if output is the
-            // same shape, then there's no need for unpacking
-            if(brick.is_contiguous())
+            const auto& ibrick = input_bricks[b_idx];
+            if(ibrick.is_contiguous())
             {
-                scatter->AddOperation(
+                // a direct copy into packing_temp_buffer may be done
+                gather_node_raw_ptr->AddOperation(
                     local_comm_rank,
-                    {brick.location, outputBufs[brickIdx], scatterOffset, 0, brick.count_elems()});
+                    {ibrick.location,
+                     input_buffers[b_idx],
+                     /* srcOffset = */ 0,
+                     packed_offset,
+                     compute_ptrdiff(ibrick.length(), ibrick.stride)});
             }
             else
             {
-                // allocate memory for packed data
-                scatterPackBufs.emplace_back(
-                    tempBuffers, local_comm_rank, brick.location, brick.count_elems(), elem_size);
+                // Pre-pack data locally on the brick's device before transferring it
+                // to packing_temp_buffer
+                std::string local_pack_description
+                    = "pack brick " + std::to_string(b_idx) + "'s input data on device "
+                      + std::to_string(ibrick.location.device) + " (rank "
+                      + std::to_string(ibrick.location.comm_rank) + ") before gather";
+                local_packed_chunk.emplace_back(tempBuffers,
+                                                local_comm_rank,
+                                                ibrick.location,
+                                                ibrick.count_elems() * input_elem_size);
+                const auto packIdx = AddMultiPlanItem(
+                    transpose_brick(local_comm_rank,
+                                    ibrick.location,
+                                    ibrick.length(),
+                                    precision,
+                                    desc.inArrayType,
+                                    input_buffers[b_idx],
+                                    /*offsetIn = */ 0,
+                                    ibrick.stride,
+                                    BufferPtr::temp(local_packed_chunk.back().data()),
+                                    /*offsetOut = */ 0,
+                                    ibrick.contiguous_strides(),
+                                    std::move(local_pack_description)),
+                    antecedents);
+                AddAntecedent(gatherIdx, packIdx);
+
+                gather_node_raw_ptr->AddOperation(
+                    local_comm_rank,
+                    {ibrick.location,
+                     BufferPtr::temp(local_packed_chunk.back().data()),
+                     /*srcOffset*/ 0,
+                     packed_offset,
+                     ibrick.count_elems()});
+            }
+            std::string description
+                = "unpack brick " + std::to_string(b_idx)
+                  + "'s contiguous data chunk into single-device plan's input buffer";
+            gather_plan_items.push_back(
+                AddMultiPlanItem(transpose_brick(local_comm_rank,
+                                                 execution_plan.location,
+                                                 ibrick.length(),
+                                                 precision,
+                                                 desc.inArrayType,
+                                                 BufferPtr::temp(packing_temp_buffer.data()),
+                                                 packed_offset,
+                                                 ibrick.contiguous_strides(),
+                                                 execution_plan.inputPtr,
+                                                 ibrick.offset_in(single_dev_input_layout),
+                                                 single_dev_input_layout.stride,
+                                                 std::move(description)),
+                                 {gatherIdx}));
+            packed_offset += ibrick.count_elems();
+        }
+    }
+    return gather_plan_items;
+}
+
+std::vector<size_t>
+    rocfft_plan_t::CreateOutputScatteringItems(const ExecPlan&                    execution_plan,
+                                               const std::vector<rocfft_brick_t>& output_bricks,
+                                               const std::vector<size_t>&         antecedents)
+{
+    if(!execution_plan.rootPlan)
+        throw std::logic_error("No root plan set in the execution plan communicated to "
+                               "rocfft_plan_t::CreateOutputScatteringItems");
+    std::vector<size_t> scatter_plan_items;
+    if(execution_plan.outputPtr.ptr_type() == BufferPtr::PtrType::PTR_USER_OUT)
+    {
+        // no need to scatter, output data was written by the root plan directly into user's output
+        return scatter_plan_items;
+    }
+
+    const auto local_comm_rank  = get_local_comm_rank();
+    const auto output_buffers   = GatherUserBuffers(BufferPtr::user_output, output_bricks);
+    const auto output_elem_size = element_size(precision, desc.outArrayType);
+    // data layout of the results to be scattered
+    const rocfft_brick_t single_dev_output_layout(execution_plan, rocfft_io::OUTPUT);
+
+    // Create node that captures data-scattering steps
+    std::unique_ptr<CommScatter> scatter_node;
+    if(std::all_of(output_bricks.begin(), output_bricks.end(), [&](const rocfft_brick_t& brick) {
+           return brick.covers_continuous_chunk_of(single_dev_output_layout);
+       }))
+    {
+        // All outputs are continuous chunks from the execution_plan's output buffer
+        scatter_node = std::make_unique<CommScatter>(
+            precision, desc.outArrayType, execution_plan.location, execution_plan.outputPtr);
+        scatter_node->description = "Scatter single-device plan's output buffer directly to "
+                                    + std::to_string(output_bricks.size()) + " bricks";
+        for(size_t b_idx = 0; b_idx < output_bricks.size(); ++b_idx)
+        {
+            const auto& obrick = output_bricks[b_idx];
+            scatter_node->AddOperation(local_comm_rank,
+                                       {obrick.location,
+                                        output_buffers[b_idx],
+                                        obrick.offset_in(single_dev_output_layout),
+                                        0,
+                                        compute_ptrdiff(obrick.length(), obrick.stride)});
+        }
+        scatter_plan_items.push_back(AddMultiPlanItem(std::move(scatter_node), antecedents));
+    }
+    else
+    {
+        // At least one of the outputs cannot be copied directly from the execution plan's
+        // output buffer. A temporary buffer is used to pack the successive output chunks
+        // contiguously. These (contiguous) chunks are then scattered and unpacked into their
+        // the respective destinations.
+        const rocfft_brick_t packed_layout(single_dev_output_layout.length(),
+                                           execution_plan.location);
+        TempBufferLease      packing_temp_buffer(tempBuffers,
+                                            local_comm_rank,
+                                            execution_plan.location,
+                                            packed_layout.count_elems() * output_elem_size);
+        scatter_node              = std::make_unique<CommScatter>(precision,
+                                                     desc.outArrayType,
+                                                     execution_plan.location,
+                                                     BufferPtr::temp(packing_temp_buffer.data()));
+        scatter_node->description = "Scatter contiguously-packed output data chunks for "
+                                    + std::to_string(output_bricks.size()) + " bricks";
+        // save the raw pointer as scatter_node will be moved below
+        auto scatter_node_raw_ptr = scatter_node.get();
+        // Add gather_node to the plan, operations are added to it below
+        const auto scatter_idx = AddMultiPlanItem(std::move(scatter_node), antecedents);
+        // Devices may need to unpack their data (locally) after having received it from
+        // packing_temp_buffer
+        std::vector<TempBufferLease> local_packed_chunk;
+        size_t                       packed_offset = 0;
+        for(size_t b_idx = 0; b_idx < output_bricks.size(); b_idx++)
+        {
+            const auto& obrick = output_bricks[b_idx];
+            std::string description
+                = "pack brick " + std::to_string(b_idx) + "'s output data on device "
+                  + std::to_string(obrick.location.device) + " (rank "
+                  + std::to_string(obrick.location.comm_rank) + ") before scatter";
+
+            const auto packIdx
+                = AddMultiPlanItem(transpose_brick(local_comm_rank,
+                                                   execution_plan.location,
+                                                   obrick.length(),
+                                                   precision,
+                                                   desc.outArrayType,
+                                                   execution_plan.outputPtr,
+                                                   obrick.offset_in(single_dev_output_layout),
+                                                   single_dev_output_layout.stride,
+                                                   BufferPtr::temp(packing_temp_buffer.data()),
+                                                   packed_offset,
+                                                   obrick.contiguous_strides(),
+                                                   std::move(description)),
+                                   antecedents);
+            AddAntecedent(scatter_idx, packIdx);
+            if(obrick.is_contiguous())
+            {
+                // Bricks are packed to be contiguous - if output is the
+                // same shape, then there's no need for unpacking
+                scatter_node_raw_ptr->AddOperation(local_comm_rank,
+                                                   {obrick.location,
+                                                    output_buffers[b_idx],
+                                                    packed_offset,
+                                                    0,
+                                                    obrick.count_elems()});
+            }
+            else
+            {
+                // allocate memory for packed data chunk local to destination device
+                local_packed_chunk.emplace_back(tempBuffers,
+                                                local_comm_rank,
+                                                obrick.location,
+                                                obrick.count_elems() * output_elem_size);
 
                 // send the data
-                scatter->AddOperation(local_comm_rank,
-                                      {brick.location,
-                                       BufferPtr::temp(scatterPackBufs.back().data()),
-                                       scatterOffset,
-                                       0,
-                                       brick.count_elems()});
+                scatter_node_raw_ptr->AddOperation(
+                    local_comm_rank,
+                    {obrick.location,
+                     BufferPtr::temp(local_packed_chunk.back().data()),
+                     packed_offset,
+                     0,
+                     obrick.count_elems()});
 
                 // unpack data after sending
-                description = "unpack brick " + std::to_string(brickIdx) + " after scatter";
+                description = "unpack brick " + std::to_string(b_idx)
+                              + "'s contiguous data chunk into user's output buffer";
 
-                outputPlanItems.push_back(
-                    AddMultiPlanItem(transpose_brick(local_comm_rank,
-                                                     brick.location,
-                                                     brick.length(),
-                                                     precision,
-                                                     arrayType,
-                                                     BufferPtr::temp(scatterPackBufs.back().data()),
-                                                     0,
-                                                     brick.contiguous_strides(),
-                                                     outputBufs[brickIdx],
-                                                     0,
-                                                     brick.stride,
-                                                     std::move(description)),
-                                     {scatterIdx}));
+                scatter_plan_items.push_back(AddMultiPlanItem(
+                    transpose_brick(local_comm_rank,
+                                    obrick.location,
+                                    obrick.length(),
+                                    precision,
+                                    desc.outArrayType,
+                                    BufferPtr::temp(local_packed_chunk.back().data()),
+                                    0,
+                                    obrick.contiguous_strides(),
+                                    output_buffers[b_idx],
+                                    0,
+                                    obrick.stride,
+                                    std::move(description)),
+                    {scatter_idx}));
             }
+            packed_offset += obrick.count_elems();
         }
-        scatterOffset += brick.count_elems();
     }
-
-    // following items in the plan just depend on the scatter
-    // completing if no unpacking was required
-    if(outputPlanItems.empty())
-    {
-        outputPlanItems.push_back(scatterIdx);
-    }
-
-    return outputPlanItems;
+    return scatter_plan_items;
 }
 
 // test if the specified dimension is split up across separate bricks
@@ -1620,131 +1643,104 @@ static bool DimensionSplitInField(size_t length, size_t dimIdx, const rocfft_fie
 // execPlan with nodes to implement the FFT.
 void rocfft_plan_t::GatherScatterSingleDevicePlan(std::unique_ptr<ExecPlan>&& execPlanPtr)
 {
-    // The smart pointer will be moved into the multi-plan during this
-    // function, so keep a plain non-owning pointer
-    auto execPlan = execPlanPtr.get();
-
-    // If we have no input/output fields, then the single ExecPlan is
-    // exactly what we need to do
+    // This function is specific to multi-device plans
     if(desc.inFields.empty() && desc.outFields.empty())
-    {
-        AddMultiPlanItem(std::move(execPlanPtr), {});
-        return;
-    }
-
-    // Code below this line is only required for multi-device plans
-    execPlan->mgpuPlan    = true;
-    execPlan->description = "FFT gathered data";
-
+        throw std::logic_error("rocfft_plan_t::GatherScatterSingleDevicePlan is not supposed to be "
+                               "used if input and output fields are unset");
     // Ensure fields are real or interleaved - planar is not supported
     if((!desc.inFields.empty() && array_type_is_planar(desc.inArrayType))
        || (!desc.outFields.empty() && array_type_is_planar(desc.outArrayType)))
+        throw std::runtime_error(
+            "planar data types are not supported for descriptions with input/output fields");
+    if(desc.inFields.size() > 1 || desc.outFields.size() > 1)
+        throw std::runtime_error("Multi-field descriptions are not supported by "
+                                 "rocfft_plan_t::GatherScatterSingleDevicePlan");
+
+    // The smart pointer will be moved into the multi-plan during this
+    // function, so keep a plain non-owning pointer
+    auto execPlan         = execPlanPtr.get();
+    execPlan->description = "FFT gathered data";
+
+    // Determine the input buffer for the single-device transform,
+    // Note: that input buffer is also the final destination of the gather operation
+    // (if any).
+    std::optional<TempBufferLease> exec_plan_input, exec_plan_output;
+    if(!desc.inFields.empty() && desc.outFields.empty() && is_contiguous_output()
+       && execPlan->rootPlan->placement == rocfft_placement_inplace)
     {
-        throw std::runtime_error("fields must be not be planar");
+        // We can gather directly into the output buffer and will operate
+        // in-place therein
+        execPlan->inputPtr = BufferPtr::user_output(0, 0);
     }
-
-    const auto in_elem_size = element_size(precision, desc.inArrayType);
-    // We do in-place transforms here, so allocate a buffer for the
-    // complex side of real-complex transforms, since it's bigger.
-    const size_t in_elem_count = compute_ptrdiff(lengths, desc.inStrides, batch, desc.inDist);
-
-    const auto local_comm_rank = get_local_comm_rank();
-
-    // May need buffer(s) to do the actual FFT
-    std::shared_ptr<TempBufferLease> fftBuf;
-    std::shared_ptr<TempBufferLease> fftOutBuf;
-
-    BufferPtr gatherBuf;
+    else if(desc.inFields.empty())
     {
-        if(!desc.inFields.empty() && desc.outFields.empty() && is_contiguous_output()
-           && execPlan->rootPlan->placement == rocfft_placement_inplace)
-        {
-            // We can gather directly to the output buffer and will operate in-place
-            // thereafter
-            gatherBuf = BufferPtr::user_output(0, 0);
-        }
-        else if(desc.inFields.empty())
-        {
-            gatherBuf = BufferPtr::user_input(0, 0);
-        }
-        else
-        {
-            fftBuf = std::make_shared<TempBufferLease>(
-                tempBuffers, local_comm_rank, execPlanPtr->location, in_elem_count, in_elem_size);
-            gatherBuf = BufferPtr::temp(fftBuf->data());
-        }
+        // No data gathering needed as the input data is not distributed
+        execPlan->inputPtr = BufferPtr::user_input(0, 0);
     }
-
-    // Allocate another temp buf if FFT is not-in-place and outfield was specified
-    // TODO: this only needs to be done if there are multiple bricks in the output field.
-    if(execPlan->rootPlan->placement == rocfft_placement_notinplace && !desc.outFields.empty())
+    else
     {
-        const auto   out_elem_size  = element_size(precision, desc.outArrayType);
-        const size_t out_elem_count = compute_ptrdiff(
-            execPlan->rootPlan->GetOutputLength(), desc.outStrides, batch, desc.outDist);
-        fftOutBuf = std::make_shared<TempBufferLease>(
-            tempBuffers, local_comm_rank, execPlanPtr->location, out_elem_count, out_elem_size);
-    }
-
-    std::vector<size_t> gatherIndexes;
-    {
-        for(const auto& inField : desc.inFields)
-        {
-            // brick indexes include batch so create a set of comparable field strides
-            auto fieldStrideWithBatch = desc.inStrides;
-            fieldStrideWithBatch.push_back(desc.inDist);
-
-            auto fieldLengthWithBatch = lengths;
-            fieldLengthWithBatch.push_back(batch);
-
-            auto curIndexes = GatherBricksToField(execPlan->location,
-                                                  inField.bricks,
-                                                  precision,
-                                                  desc.inArrayType,
-                                                  fieldLengthWithBatch,
-                                                  fieldStrideWithBatch,
-                                                  gatherBuf,
-                                                  {},
-                                                  element_size(precision, desc.inArrayType));
-            std::copy(curIndexes.begin(), curIndexes.end(), std::back_inserter(gatherIndexes));
-        }
-
-        // Data is gathered and unpacked (if necessary), run the core FFT plan we started with
-        if(gatherBuf)
-            execPlan->inputPtr = gatherBuf;
-        else
-            execPlan->inputPtr = BufferPtr::user_input(0, 0);
-
+        // We need to use a temporary buffer, and that  buffer must be large enough
+        // to fit input data for the execPlan->rootPlan
+        auto temp_buffer_byte_size
+            = element_size(execPlan->rootPlan->precision, execPlan->rootPlan->inArrayType)
+              * compute_ptrdiff(execPlan->rootPlan->length,
+                                execPlan->rootPlan->inStride,
+                                execPlan->rootPlan->batch,
+                                execPlan->rootPlan->iDist);
         if(execPlan->rootPlan->placement == rocfft_placement_inplace)
-            execPlan->outputPtr = execPlan->inputPtr;
-        else if(fftOutBuf)
-            execPlan->outputPtr = BufferPtr::temp(fftOutBuf->data());
+        {
+            // must be large enough for both input and output data
+            temp_buffer_byte_size = std::max(
+                temp_buffer_byte_size,
+                element_size(execPlan->rootPlan->precision, execPlan->rootPlan->outArrayType)
+                    * compute_ptrdiff(execPlan->rootPlan->outputLength,
+                                      execPlan->rootPlan->outStride,
+                                      execPlan->rootPlan->batch,
+                                      execPlan->rootPlan->oDist));
+        }
+        exec_plan_input = TempBufferLease(
+            tempBuffers, get_local_comm_rank(), execPlan->location, temp_buffer_byte_size);
+        execPlan->inputPtr = BufferPtr::temp(exec_plan_input->data());
+    }
+
+    // Determine the output buffer for the single-device transform,
+    // Note: that output buffer also is the source of the scatter operation (if any).
+    if(execPlan->rootPlan->placement == rocfft_placement_inplace)
+    {
+        execPlan->outputPtr = execPlan->inputPtr;
+    }
+    else if(desc.outFields.empty())
+    {
+        execPlan->outputPtr = BufferPtr::user_output(0, 0);
+    }
+    else
+    {
+        // We need to use another temporary buffer, large enough to fit output data (only) for
+        // the execPlan->rootPlan
+        auto temp_buffer_byte_size
+            = element_size(execPlan->rootPlan->precision, execPlan->rootPlan->outArrayType)
+              * compute_ptrdiff(execPlan->rootPlan->outputLength,
+                                execPlan->rootPlan->outStride,
+                                execPlan->rootPlan->batch,
+                                execPlan->rootPlan->oDist);
+        exec_plan_output = TempBufferLease(
+            tempBuffers, get_local_comm_rank(), execPlan->location, temp_buffer_byte_size);
+        execPlan->outputPtr = BufferPtr::temp(exec_plan_output->data());
+    }
+
+    // Gather user's input data buffers into execution plan's inputPtr buffer
+    std::vector<size_t> gatherIndexes;
+    for(const auto& inField : desc.inFields)
+    {
+        auto curIndexes = CreateInputGatheringItems(*execPlan, inField.bricks);
+        std::copy(curIndexes.begin(), curIndexes.end(), std::back_inserter(gatherIndexes));
     }
     auto fftIdx = AddMultiPlanItem(std::move(execPlanPtr), gatherIndexes);
 
-    // Scatter data back out
+    // Scatter execution plan's outputPtr buffer into user's output data buffers
     for(const auto& outField : desc.outFields)
     {
-        // brick indexes include batch so create a set of comparable field strides
-        auto fieldStrideWithBatch = desc.outStrides;
-        fieldStrideWithBatch.push_back(desc.outDist);
-
-        auto fieldLengthWithBatch = outputLengths;
-        fieldLengthWithBatch.push_back(batch);
-
-        auto scatterSrcBuf = execPlan->rootPlan->placement == rocfft_placement_notinplace
-                                 ? fftOutBuf->data()
-                                 : fftBuf->data();
-
-        ScatterFieldToBricks(execPlan->location,
-                             BufferPtr::temp(scatterSrcBuf),
-                             execPlan->rootPlan->precision,
-                             execPlan->rootPlan->outArrayType,
-                             fieldLengthWithBatch,
-                             fieldStrideWithBatch,
-                             outField.bricks,
-                             {fftIdx},
-                             element_size(precision, execPlan->rootPlan->outArrayType));
+        CreateOutputScatteringItems(*execPlan, outField.bricks, {fftIdx});
     }
 }
 
@@ -2109,13 +2105,11 @@ void rocfft_plan_t::GlobalTransposeP2P(size_t                     elem_size,
             TempBufferLease& pack = packBufs.emplace_back(tempBuffers,
                                                           local_comm_rank,
                                                           inBrick.location,
-                                                          intersection.count_elems(),
-                                                          elem_size);
+                                                          intersection.count_elems() * elem_size);
             TempBufferLease& recv = packBufs.emplace_back(tempBuffers,
                                                           local_comm_rank,
                                                           outBrick.location,
-                                                          intersection.count_elems(),
-                                                          elem_size);
+                                                          intersection.count_elems() * elem_size);
             auto             packIdx
                 = AddMultiPlanItem(transpose_brick(local_comm_rank,
                                                    inBrick.location,
@@ -2323,13 +2317,11 @@ void rocfft_plan_t::GlobalTransposeA2A(size_t                     elem_size,
     TempBufferLease send_buf(tempBuffers,
                              local_comm_rank,
                              {local_comm_rank, *local_send_device},
-                             cumulative_send_elems,
-                             elem_size);
+                             cumulative_send_elems * elem_size);
     TempBufferLease recv_buf(tempBuffers,
                              local_comm_rank,
                              {local_comm_rank, *local_recv_device},
-                             cumulative_recv_elems,
-                             elem_size);
+                             cumulative_recv_elems * elem_size);
 
     // go over all the intersections of in/out bricks again, this
     // time packing/unpacking the data to/from the newly-allocated
@@ -2726,7 +2718,7 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
     {
         const auto& inBrick = desc.inFields.front().bricks[inBrickIdx];
         inputTemp.emplace_back(
-            tempBuffers, local_comm_rank, inBrick.location, inBrick.count_elems(), elem_size);
+            tempBuffers, local_comm_rank, inBrick.location, inBrick.count_elems() * elem_size);
         inputFFTBufs.emplace_back(BufferPtr::temp(inputTemp.back().data()));
     }
 
@@ -2846,8 +2838,7 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
                         tempLeases.emplace_back(tempBuffers,
                                                 local_comm_rank,
                                                 nextField.bricks[b].location,
-                                                nextField.bricks[b].count_elems(),
-                                                elem_size);
+                                                nextField.bricks[b].count_elems() * elem_size);
                         tempBufs[b] = BufferPtr::temp(tempLeases.back().data());
                     }
                     else
@@ -2915,7 +2906,7 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
             for(auto& b : transposedField.bricks)
             {
                 transposeOutputTemp.emplace_back(
-                    tempBuffers, local_comm_rank, b.location, b.count_elems(), elem_size);
+                    tempBuffers, local_comm_rank, b.location, b.count_elems() * elem_size);
                 transposeOutputBufs.emplace_back(
                     BufferPtr::temp(transposeOutputTemp.back().data()));
             }
@@ -3543,7 +3534,7 @@ rocfft_status rocfft_plan_create_internal(rocfft_plan                   plan,
                                             plan->transformType,
                                             plan->desc.loadOps,
                                             plan->desc.storeOps,
-                                            true);
+                                            /*"mgpuPlan" = */ true);
 
                 plan->GatherScatterSingleDevicePlan(std::move(singleDevicePlan));
             }
