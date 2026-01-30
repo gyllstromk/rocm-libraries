@@ -25,10 +25,12 @@
 #include <complex>
 #include <cstring>
 #include <list>
+#include <set>
 #include <vector>
 
 #include "../../../shared/array_predicate.h"
 #include "function_pool.h"
+#include "io_data_layout.h"
 #include "load_store_ops.h"
 #include "rocfft_mpi.h"
 #include "tree_node.h"
@@ -44,12 +46,6 @@ constexpr size_t PowMax()
     }
     return u;
 }
-
-enum class rocfft_io
-{
-    INPUT,
-    OUTPUT
-};
 
 // types of grid layouts for global transpositions
 enum class grid_layout
@@ -71,65 +67,58 @@ static inline bool IsPow(size_t u)
 
 struct rocfft_brick_t
 {
-    rocfft_brick_t()                      = default;
+    // no default constructor
+    rocfft_brick_t() = delete;
+    // default move and copy constructors
     rocfft_brick_t(const rocfft_brick_t&) = default;
     rocfft_brick_t& operator=(const rocfft_brick_t&) = default;
     rocfft_brick_t(rocfft_brick_t&&)                 = default;
     rocfft_brick_t& operator=(rocfft_brick_t&&) = default;
 
-    /**
-     * @brief Construct a new rocfft_brick_t object that's capturing a
-     * single-device plan's input or output data layout. The brick's
-     * location is set to match the plan's
-     * 
-     * @param[in] single_device_plan single-device execution plan of whose
-     * I/O data layout is to be considered
-     * @param[in] io indicates if the constructed brick must capture the
-     * input (`io == rocfft_io::INPUT`) or output (`io == rocfft_io::OUTPUT`)
-     * data layout of the single-device execution plan. No other value is
-     * allowed for io.
-     */
-    rocfft_brick_t(const ExecPlan& single_device_plan, rocfft_io io)
-    {
-        if(io != rocfft_io::INPUT && io != rocfft_io::OUTPUT)
-            throw std::invalid_argument("unknown io argument in rocfft_brick_t constructor");
-        if(!single_device_plan.rootPlan)
-            throw std::invalid_argument("rootPlan member must be set to determine the I/O data "
-                                        "layout of an execution plan");
-        const auto& root_plan = *single_device_plan.rootPlan;
-        if(io == rocfft_io::INPUT)
-        {
-            upper  = root_plan.length;
-            stride = root_plan.inStride;
-            upper.push_back(root_plan.batch);
-            stride.push_back(root_plan.iDist);
-            lower.resize(upper.size(), 0);
-            location = single_device_plan.location;
-        }
-        else
-        {
-            upper  = root_plan.outputLength;
-            stride = root_plan.outStride;
-            upper.push_back(root_plan.batch);
-            stride.push_back(root_plan.oDist);
-            lower.resize(upper.size(), 0);
-            location = single_device_plan.location;
-        }
-    }
+    //    /**
+    //     * @brief Construct a new rocfft_brick_t object that's capturing a
+    //     * single-device plan's input or output data layout. The brick's
+    //     * location is set to match the plan's
+    //     *
+    //     * @param[in] single_device_plan single-device execution plan of whose
+    //     * I/O data layout is to be considered
+    //     * @param[in] io indicates if the constructed brick must capture the
+    //     * input (`io == rocfft_io::INPUT`) or output (`io == rocfft_io::OUTPUT`)
+    //     * data layout of the single-device execution plan. No other value is
+    //     * allowed for io.
+    //     */
+    //    rocfft_brick_t(const ExecPlan& single_device_plan, rocfft_io io)
+    //    {
+    //        if(io != rocfft_io::INPUT && io != rocfft_io::OUTPUT)
+    //            throw std::invalid_argument("unknown io argument in rocfft_brick_t constructor");
+    //        if(!single_device_plan.rootPlan)
+    //            throw std::invalid_argument("rootPlan member must be set to determine the I/O data "
+    //                                        "layout of an execution plan");
+    //        const auto& root_plan = *single_device_plan.rootPlan;
+    //        if(io == rocfft_io::INPUT)
+    //        {
+    //            upper  = root_plan.length;
+    //            stride = root_plan.inStride;
+    //            upper.push_back(root_plan.batch);
+    //            stride.push_back(root_plan.iDist);
+    //            lower.resize(upper.size(), 0);
+    //            location = single_device_plan.location;
+    //        }
+    //        else
+    //        {
+    //            upper  = root_plan.outputLength;
+    //            stride = root_plan.outStride;
+    //            upper.push_back(root_plan.batch);
+    //            stride.push_back(root_plan.oDist);
+    //            lower.resize(upper.size(), 0);
+    //            location = single_device_plan.location;
+    //        }
+    //    }
 
-    /**
-     * @brief Construct a new rocfft_brick_t object capturing a contiguous data layout
-     * for the given lengths.
-     * 
-     * @param[in] lengths self-explanatory
-     * @param[in] loc location of constructed brick (device 0 on rank 0 if unspecified)
-     */
-    rocfft_brick_t(const std::vector<size_t>& lengths, rocfft_location_t loc = {0, 0})
-        : lower(lengths.size(), 0)
-        , upper(lengths)
+    rocfft_brick_t(const std::vector<size_t>& lengths, size_t batch, rocfft_location_t loc = {0, 0})
+        : layout(lengths, batch)
         , location(loc)
     {
-        stride = contiguous_strides();
     }
 
     // all vectors here are column-major, with same length as FFT
@@ -137,103 +126,22 @@ struct rocfft_brick_t
     rocfft_brick_t(const size_t*            field_lower,
                    const size_t*            field_upper,
                    const size_t*            brick_stride,
-                   size_t                   dim,
+                   size_t                   len_rank,
+                   size_t                   batch_rank,
                    const rocfft_location_t& location)
-        : lower(field_lower, field_lower + dim)
-        , upper(field_upper, field_upper + dim)
-        , stride(brick_stride, brick_stride + dim)
+        : layout(field_lower, field_upper, brick_stride, len_rank, batch_rank)
         , location(location)
     {
     }
-    rocfft_brick_t()                      = default;
-    rocfft_brick_t(const rocfft_brick_t&) = default;
-    rocfft_brick_t& operator=(const rocfft_brick_t&) = default;
 
-    // inclusive lower bound of brick
-    std::vector<size_t> lower;
-    // exclusive upper bound of brick
-    std::vector<size_t> upper;
-    // stride of brick in memory
-    std::vector<size_t> stride;
-
+    // Data layout of the brick
+    io_data_layout_t layout;
     // Location of the brick
     rocfft_location_t location;
 
-    // Compute the length of this brick
-    std::vector<size_t> length() const
-    {
-        std::vector<size_t> ret;
-        for(size_t i = 0; i < lower.size(); ++i)
-            ret.push_back(upper[i] > lower[i] ? upper[i] - lower[i] : 0);
-        return ret;
-    }
-
-    // Functions and operators
-
-    // check if brick is empty
-    bool empty() const;
-    // return intersection of *this and another brick.  note that
-    // strides and device are not set on the returned brick, as this
-    // method can't know if the caller wants to look at the result in
-    // *this or in other.
-    rocfft_brick_t intersect(const rocfft_brick_t& other) const;
-
-    // test whether this brick covers same coordinates as another
-    // brick.  strides are not considered.
-    bool equal_coords(const rocfft_brick_t& other) const;
-
-    // compute the number of elements in this brick
-    size_t count_elems() const;
-    bool   is_contiguous() const;
-    // Return strides for this brick, if it were transposed to be
-    // contiguous.
-    std::vector<size_t> contiguous_strides() const;
-
-    /**
-     * @brief check if this brick covers a contiguous chunk of data of
-     * layout represented by another brick, i.e., if
-     * - both bricks have identical strides along all non-trivial dimensions;
-     * - both bricks have identical coordinates along all dimensions except
-     *   for `other`'s slowest-varying dimension;
-     * - `other` contains this brick.
-     * 
-     * @param[in] other brick in which the continuous inclusion of this
-     * object is verified.
-     * 
-     * NOTE: The location of either brick if irrelevant to this function.
-     */
-    bool covers_continuous_chunk_of(const rocfft_brick_t& other) const;
-
-    /**
-     * @brief compute the offset of this brick's first element in the
-     * data layout represented by another brick (which must logically
-     * contain this brick). Brick locations are ignored (irrelevant to
-     * the logic).
-     * 
-     * @param[in] other brick containing the calling object's span.
-     * @return size_t the offset of this brick's first element into the
-     * data layout represented by `other` (in number of data layout's
-     * base elements, which is assumed common to both bricks).
-     */
-    size_t offset_in(const rocfft_brick_t& other) const;
-
-    // compute offset of this brick, given the field's stride
-    size_t offset_in_field(const std::vector<size_t>& fieldStride) const;
-
-    inline size_t rank() const
-    {
-        return lower.size();
-    }
-
-    /**
-     * @return the slowest-varying dimension of non-unit length
-     */
-    size_t slowest_varying_dim() const;
-
     bool operator==(const rocfft_brick_t& other) const
     {
-        return lower == other.lower && upper == other.upper && stride == other.stride
-               && location == other.location;
+        return layout == other.layout && location == other.location;
     }
 
     std::string str() const;
@@ -249,11 +157,8 @@ struct rocfft_plan_description_t
     rocfft_array_type inArrayType  = rocfft_array_type_unset;
     rocfft_array_type outArrayType = rocfft_array_type_unset;
 
-    std::vector<size_t> inStrides;
-    std::vector<size_t> outStrides;
-
-    size_t inDist  = 0;
-    size_t outDist = 0;
+    io_data_layout_t input_layout;
+    io_data_layout_t output_layout;
 
     std::array<size_t, 2> inOffset  = {0, 0};
     std::array<size_t, 2> outOffset = {0, 0};
@@ -279,10 +184,19 @@ struct rocfft_plan_description_t
     // type of transform it will be for.  Once that's known, we can
     // initialize default values for in/out type, stride, dist if they're
     // unspecified.
-    void init_defaults(rocfft_transform_type      transformType,
-                       rocfft_result_placement    placement,
-                       const std::vector<size_t>& lengths,
-                       const std::vector<size_t>& outputLengths);
+    void init_defaults(rocfft_transform_type   transformType,
+                       rocfft_result_placement placement,
+                       const size_t*           user_lengths,
+                       const size_t            len_rank,
+                       const size_t            number_of_transforms);
+
+    // Users can provide lengths+strides in any order, but we'll
+    // construct the most sensible plans if they're in row-major order.
+    // Sort the FFT dimensions.
+    //
+    // This should be done when the plan parameters are known, but
+    // before we start creating any child nodes from the root plan.
+    void sort_io_layouts(bool exclude_inner_most_dim);
 
     // Count the number of pointers required for either input or output
     // - planar data requires two pointers, real + complex require one.
@@ -299,7 +213,7 @@ struct rocfft_plan_description_t
         {
             fieldPtrs += std::count_if(
                 f.bricks.begin(), f.bricks.end(), [comm_rank](const rocfft_brick_t& b) {
-                    return b.location.comm_rank == comm_rank;
+                    return b.get_location().comm_rank == comm_rank;
                 });
         }
         return fieldPtrs;
@@ -315,13 +229,6 @@ struct rocfft_plan_t
 #ifdef ROCFFT_MPI_ENABLE
     MPI_Comm_wrapper_t mpi_comm;
 #endif
-    size_t rank = 0;
-    // input lengths
-    std::vector<size_t> lengths;
-    // output lengths, which differ from input lengths for real-complex
-    // transforms
-    std::vector<size_t> outputLengths;
-    size_t              batch = 1;
 
     rocfft_result_placement placement     = rocfft_placement_inplace;
     rocfft_transform_type   transformType = rocfft_transform_type_complex_forward;
@@ -331,19 +238,11 @@ struct rocfft_plan_t
 
     rocfft_plan_t() = default;
 
-    // Users can provide lengths+strides in any order, but we'll
-    // construct the most sensible plans if they're in row-major order.
-    // Sort the FFT dimensions.
-    //
-    // This should be done when the plan parameters are known, but
-    // before we start creating any child nodes from the root plan.
-    void sort();
-
-    static bool is_contiguous(const std::vector<size_t>& length,
-                              const std::vector<size_t>& stride,
-                              size_t                     dist);
-    bool        is_contiguous_input();
-    bool        is_contiguous_output();
+    size_t              rank() const;
+    std::vector<size_t> lengths(io_data_label io) const;
+    std::vector<size_t> strides(io_data_label io) const;
+    size_t              batch() const;
+    size_t              distance(io_data_label io) const;
 
     // Add a multi-plan item for execution.  Returns the index of the
     // new item in the overall multi-GPU plan.  Also provide a
@@ -394,6 +293,44 @@ struct rocfft_plan_t
     // space will be needed but doesn't allocate.  Allocate the buffers
     // after the space requirements are finalized.
     void AllocateInternalTempBuffers();
+
+    // returns the current rocfft_location_t (process rank + current device ID)
+    // seen by this object
+    rocfft_location_t get_current_location() const;
+
+    /**
+     * @brief verifies if the plan configuration is such that a single-device plan
+     * is capable of reading (resp. writing) all its execution-time input (resp.
+     * output) buffer argument(s).
+     * 
+     * @tparam io non-type templating argument of value `io_data_label::IN` (resp.
+     * `io_data_label::OUT`).
+     * @param[out] single_device_data_location pointer to a `rocfft_location_t` object
+     * or `nullptr` (ignored if `nullptr`). If not `nullptr`, `*single_device_data_location`
+     * is set to the (expected) location of the plan's execution-time input (resp. output)
+     * buffer when this function returns `true` (ignored if this function returns `false`).
+     * @return `true` if a single-device plan is capable of reading (resp. writing)
+     * this plan's expected input (resp. output) execution-time data buffer.
+     * @return `false` otherwise.
+     * 
+     * NOTE: this assumes that fields were validated prior.
+     */
+    template <io_data_label io>
+    bool expects_single_device_data_for(rocfft_location_t* single_device_data_location
+                                        = nullptr) const;
+
+    /**
+     * @brief returns `true` if the plan configuration is consistent with
+     * a single-device configuration.
+     * 
+     * @param[out] single_device_io_location pointer to a `rocfft_location_t` object
+     * or `nullptr` (ignored if `nullptr`). If not `nullptr`, `*single_device_io_location`
+     * is set to the (expected) location of the plan's execution-time input and output
+     * buffers when this function returns `true` (ignored if this function returns `false`).
+     * 
+     * NOTE: this assumes that fields were validated prior.
+     */
+    bool is_single_device(rocfft_location_t* single_device_io_location = nullptr) const;
 
 private:
     // Multi-node or multi-GPU plan is built up from a vector of plan

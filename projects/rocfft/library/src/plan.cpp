@@ -34,6 +34,7 @@
 #include "node_factory.h"
 #include "rocfft/rocfft-version.h"
 #include "rocfft/rocfft.h"
+#include "rocfft_current_function.h"
 #include "rocfft_exception.h"
 #include "rocfft_mpi.h"
 #include "rocfft_ostream.hpp"
@@ -47,13 +48,14 @@
 #include <assert.h>
 #include <cstring>
 #include <functional>
-#include <cstring>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #ifdef ROCFFT_MPI_ENABLE
@@ -94,12 +96,16 @@ static size_t offset_count(rocfft_array_type type)
                : 1;
 }
 
-void rocfft_plan_description_t::init_defaults(rocfft_transform_type      transformType,
-                                              rocfft_result_placement    placement,
-                                              const std::vector<size_t>& lengths,
-                                              const std::vector<size_t>& outputLengths)
+void rocfft_plan_description_t::init_defaults(rocfft_transform_type   transformType,
+                                              rocfft_result_placement placement,
+                                              const size_t*           user_lengths,
+                                              const size_t            len_rank,
+                                              const size_t            number_of_transforms)
 {
-    const size_t rank = lengths.size();
+    if(!user_lengths || len_rank == 0 || number_of_transforms == 0)
+        throw std::invalid_argument(std::string(ROCFFT_CURRENT_FUNCTION)
+                                    + " requires well-defined lengths and a strictly positive "
+                                      "values for len_rank and number_of_transforms");
 
     // assume interleaved data
     if(inArrayType == rocfft_array_type_unset)
@@ -135,74 +141,31 @@ void rocfft_plan_description_t::init_defaults(rocfft_transform_type      transfo
         }
     }
 
-    // Set inStrides, if not specified
-    if(inStrides.empty())
+    std::vector<size_t> io_lengths(user_lengths, user_lengths + len_rank);
+    for(auto io : {io_data_label::IN, io_data_label::OUT})
     {
-        inStrides.push_back(1);
-
-        if((transformType == rocfft_transform_type_real_forward)
-           && (placement == rocfft_placement_inplace))
+        auto& io_layout = io == io_data_label::IN ? input_layout : output_layout;
+        if((transformType == rocfft_transform_type_real_forward && io == io_data_label::OUT)
+           || (transformType == rocfft_transform_type_real_inverse && io == io_data_label::IN))
         {
-            // real-to-complex in-place
-            size_t dist = 2 * outputLengths[0];
-
-            for(size_t i = 1; i < rank; i++)
-            {
-                inStrides.push_back(dist);
-                dist *= lengths[i];
-            }
+            // hermitian-symmetric domain of real transform
+            io_lengths[0] = user_lengths[0] / 2 + 1;
         }
         else
-        {
-            // Set the inStrides to deal with contiguous data
-            for(size_t i = 1; i < rank; i++)
-                inStrides.push_back(lengths[i - 1] * inStrides[i - 1]);
-        }
-    }
+            io_lengths[0] = user_lengths[0];
 
-    // Set outStrides, if not specified
-    if(outStrides.empty())
-    {
-        outStrides.push_back(1);
-
-        if((transformType == rocfft_transform_type_real_inverse)
-           && (placement == rocfft_placement_inplace))
-        {
-            // complex-to-real in-place
-            size_t dist = 2 * lengths[0];
-
-            for(size_t i = 1; i < rank; i++)
-            {
-                outStrides.push_back(dist);
-                dist *= lengths[i];
-            }
-        }
-        else
-        {
-            // Set the outStrides to deal with contiguous data
-            for(size_t i = 1; i < rank; i++)
-                outStrides.push_back(outputLengths[i - 1] * outStrides[i - 1]);
-        }
-    }
-
-    // Set in and out Distances, if not specified
-    if(inDist == 0)
-    {
-        // In-place 1D transforms need extra dist.
-        if(transformType == rocfft_transform_type_real_forward && lengths.size() == 1
-           && placement == rocfft_placement_inplace)
-            inDist = 2 * (lengths[0] / 2 + 1) * inStrides[0];
-        else
-            inDist = lengths[rank - 1] * inStrides[rank - 1];
-    }
-    if(outDist == 0)
-    {
-        // In-place 1D transforms need extra dist.
-        if(transformType == rocfft_transform_type_real_inverse && lengths.size() == 1
-           && placement == rocfft_placement_inplace)
-            outDist = 2 * lengths[0] * outStrides[0];
-        else
-            outDist = outputLengths[rank - 1] * outStrides[rank - 1];
+        const bool is_real_domain_and_needs_padding
+            = placement == rocfft_placement_inplace
+              && ((transformType == rocfft_transform_type_real_forward && io == io_data_label::IN)
+                  || (transformType == rocfft_transform_type_real_inverse
+                      && io == io_data_label::OUT));
+        const auto current_strides   = io_layout.strides(); // empty means default
+        const auto current_distances = io_layout.distances(); // empty means default
+        io_layout.reset(io_lengths,
+                        current_strides,
+                        {number_of_transforms},
+                        current_distances,
+                        is_real_domain_and_needs_padding);
     }
 }
 
@@ -214,8 +177,8 @@ bool rocfft_plan_description_t::multiple_devices_in_rank(const rocfft_field_t& f
     // collect information on bricks in the field
     for(const auto& brick : field.bricks)
     {
-        auto& devices = rank_devices[brick.location.comm_rank];
-        devices.insert(brick.location.device);
+        auto& devices = rank_devices[brick.get_location().comm_rank];
+        devices.insert(brick.get_location().device);
     }
 
     // any rank needs to have multiple devices to return true
@@ -227,92 +190,97 @@ bool rocfft_plan_description_t::multiple_devices_in_rank(const rocfft_field_t& f
     return false;
 }
 
-void rocfft_plan_t::sort()
+void rocfft_plan_description_t::sort_io_layouts(bool exclude_inner_most_dim)
 {
-    // copy the lengths + strides separately, and then sort them
-    // fastest to slowest.
-    struct rocfft_iodim
+    if(input_layout.get_full_rank() != output_layout.get_full_rank())
     {
-        size_t length;
-        size_t olength;
-        size_t istride;
-        size_t ostride;
-    };
-
-    // complex-complex transforms can be freely reordered starting from
-    // the fastest dimension.  real-complex has to leave the fastest
-    // dimension alone
-    const size_t start_dim = (transformType == rocfft_transform_type_complex_forward
-                              || transformType == rocfft_transform_type_complex_inverse)
-                                 ? 0
-                                 : 1;
-
-    std::vector<rocfft_iodim> iodims;
-    for(size_t dim = start_dim; dim < rank; ++dim)
-        iodims.push_back(rocfft_iodim{
-            lengths[dim], outputLengths[dim], desc.inStrides[dim], desc.outStrides[dim]});
-    if(iodims.empty())
-        return;
-
-    bool sort_on_istride = true;
-    auto sorter          = [sort_on_istride](const rocfft_iodim& a, const rocfft_iodim& b) {
-        // move any lengths of 1 to the end
-        if(a.length == 1 && b.length != 1)
-            return false;
-        if(b.length == 1 && a.length != 1)
-            return true;
-        return sort_on_istride ? (a.istride < b.istride) : (a.ostride < b.ostride);
-    };
-
-    // sort on istride first
-    std::sort(iodims.begin(), iodims.end(), sorter);
-
-    // if that means ostride is no longer sorted, then don't bother
-    // changing anything - the user is asking for some kind of
-    // transposed FFT so let's just assume they know what they're doing
-    sort_on_istride = false;
-    if(!std::is_sorted(iodims.begin(), iodims.end(), sorter))
-        return;
-
-    // chop off any lengths of 1 from the end
-    while(iodims.size() > 1 && iodims.back().length == 1)
-    {
-        --rank;
-        iodims.pop_back();
+        throw std::logic_error("Inconsistent ranks between input and output layout detected in "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
     }
-    // copy back the sorted lengths + strides
-    for(size_t dim = start_dim; dim < rank; ++dim)
+    if(input_layout.get_batch_rank() != 1 || output_layout.get_batch_rank() != 1)
     {
-        lengths[dim]         = iodims[dim - start_dim].length;
-        outputLengths[dim]   = iodims[dim - start_dim].olength;
-        desc.inStrides[dim]  = iodims[dim - start_dim].istride;
-        desc.outStrides[dim] = iodims[dim - start_dim].ostride;
+        throw std::logic_error(
+            "Inconsistent batch ranks between input and output layout detected in "
+            + std::string(ROCFFT_CURRENT_FUNCTION));
     }
+    const size_t start_dim = exclude_inner_most_dim ? 1 : 0;
+    input_layout.remove_unit_lengths(start_dim);
+    output_layout.remove_unit_lengths(start_dim);
+
+    auto layouts_are_logically_consistent
+        = [&start_dim](const io_data_layout_t& in, const io_data_layout_t& out) {
+              return std::equal(in.axes.begin() + start_dim,
+                                in.axes.end(),
+                                out.axes.begin() + start_dim,
+                                out.axes.end(),
+                                [](const auto& in_axis, const auto& out_axis) {
+                                    return in_axis.logical_length() == out_axis.logical_length();
+                                });
+          };
+
+    // Make sure we start with consistent lengths and batchs between input and output
+    if(!layouts_are_logically_consistent(input_layout, output_layout))
+    {
+        throw std::logic_error("Logically-inconsistent input and output layout detected in "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+    }
+    auto in_copy  = input_layout;
+    auto out_copy = output_layout;
+    // sort I/O layouts by increasing strides (use copies as independent
+    // sorting may lead to inconsistencies that would not be acceptable)
+    std::sort(in_copy.axes.begin() + start_dim, in_copy.axes.begin() + in_copy.get_len_rank());
+    std::sort(out_copy.axes.begin() + start_dim, out_copy.axes.begin() + out_copy.get_len_rank());
+    if(layouts_are_logically_consistent(in_copy, out_copy))
+    {
+        input_layout  = in_copy;
+        output_layout = out_copy;
+    }
+    // the original state is maintained otherwise (minus the possible irrelevant unit lengths)
 }
 
-bool rocfft_plan_t::is_contiguous(const std::vector<size_t>& length,
-                                  const std::vector<size_t>& stride,
-                                  size_t                     dist)
+size_t rocfft_plan_t::rank() const
 {
-    size_t expected_stride = 1;
-    auto   stride_it       = stride.begin();
-    auto   length_it       = length.begin();
-    for(; stride_it != stride.end() && length_it != length.end(); ++stride_it, ++length_it)
-    {
-        if(*stride_it != expected_stride)
-            return false;
-        expected_stride *= *length_it;
-    }
-    return expected_stride == dist;
+#ifdef DEBUG
+    if(desc.input_layout.get_len_rank() != desc.output_layout.get_len_rank())
+        throw std::logic_error("Inconsistent ranks between input and output layout detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    return desc.input_layout.get_len_rank();
 }
 
-bool rocfft_plan_t::is_contiguous_input()
+std::vector<size_t> rocfft_plan_t::lengths(io_data_label io) const
 {
-    return is_contiguous(lengths, desc.inStrides, desc.inDist);
+    return io == io_data_label::IN ? desc.input_layout.lengths() : desc.output_layout.lengths();
 }
-bool rocfft_plan_t::is_contiguous_output()
+
+std::vector<size_t> rocfft_plan_t::strides(io_data_label io) const
 {
-    return is_contiguous(outputLengths, desc.outStrides, desc.outDist);
+    return io == io_data_label::IN ? desc.input_layout.strides() : desc.output_layout.strides();
+}
+
+size_t rocfft_plan_t::batch() const
+{
+#ifdef DEBUG
+    if(desc.input_layout.batches() != desc.output_layout.batches())
+        throw std::logic_error("Inconsistent batches between input and output layout detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+
+    const auto tmp = desc.input_layout.batches();
+    if(tmp.size() != 1)
+        throw std::logic_error("Unexpected number of batch values (" + std::to_string(tmp.size())
+                               + ") encountered by " + std::string(ROCFFT_CURRENT_FUNCTION));
+    return tmp[0];
+}
+
+size_t rocfft_plan_t::distance(io_data_label io) const
+{
+    const auto tmp
+        = io == io_data_label::IN ? desc.input_layout.distances() : desc.output_layout.distances();
+    if(tmp.size() != 1)
+        throw std::logic_error("Unexpected number of distance values (" + std::to_string(tmp.size())
+                               + ") encountered by " + std::string(ROCFFT_CURRENT_FUNCTION));
+    return tmp[0];
 }
 
 size_t rocfft_plan_t::AddMultiPlanItem(std::unique_ptr<MultiPlanItem>&& item,
@@ -438,45 +406,54 @@ try
               "out_distance",
               out_distance);
 
-    description->inArrayType  = in_array_type;
-    description->outArrayType = out_array_type;
-
-    if(in_offsets != nullptr)
+    for(auto io : {io_data_label::IN, io_data_label::OUT})
     {
-        description->inOffset[0] = in_offsets[0];
-        if((in_array_type == rocfft_array_type_complex_planar)
-           || (in_array_type == rocfft_array_type_hermitian_planar))
-            description->inOffset[1] = in_offsets[1];
+        // object's I/O members to (re)set
+        auto& desc_io_array_type
+            = io == io_data_label::IN ? description->inArrayType : description->outArrayType;
+        auto& desc_io_offsets
+            = io == io_data_label::IN ? description->inOffset : description->outOffset;
+        auto& desc_io_layout
+            = io == io_data_label::IN ? description->input_layout : description->output_layout;
+        // user's setting
+        const auto& user_io_array_type = io == io_data_label::IN ? in_array_type : out_array_type;
+        const auto& user_io_offsets    = io == io_data_label::IN ? in_offsets : out_offsets;
+        const auto& user_io_strides_sz
+            = io == io_data_label::IN ? in_strides_size : out_strides_size;
+        const auto& user_io_strides = io == io_data_label::IN ? in_strides : out_strides;
+        const auto& user_io_dist    = io == io_data_label::IN ? in_distance : out_distance;
+        // reset members
+        // array type
+        desc_io_array_type = user_io_array_type;
+        // offsets
+        desc_io_offsets[0] = desc_io_offsets[1] = 0;
+        if(user_io_offsets != nullptr)
+        {
+            desc_io_offsets[0] = user_io_offsets[0];
+            if((desc_io_array_type == rocfft_array_type_complex_planar)
+               || (desc_io_array_type == rocfft_array_type_hermitian_planar))
+                desc_io_offsets[1] = user_io_offsets[1];
+        }
+        // layout parameters (implicit default values if unset or
+        // explicit zero throughout)
+        desc_io_layout.clear();
+        if(user_io_strides
+           || std::all_of(user_io_strides,
+                          user_io_strides + user_io_strides_sz,
+                          [](const auto& user_stride) { return user_stride == 0; }))
+        {
+            desc_io_layout.len_rank = user_io_strides_sz;
+            desc_io_layout.axes.resize(user_io_strides_sz);
+            for(size_t dim = 0; dim < in_strides_size; dim++)
+                desc_io_layout.axes[dim].stride = user_io_strides[dim];
+        }
+        if(user_io_dist != 0)
+        {
+            desc_io_layout.batch_rank = 1;
+            desc_io_layout.axes.resize(desc_io_layout.axes.size() + 1);
+            desc_io_layout.axes.back().stride = user_io_dist;
+        }
     }
-
-    if(out_offsets != nullptr)
-    {
-        description->outOffset[0] = out_offsets[0];
-        if((out_array_type == rocfft_array_type_complex_planar)
-           || (out_array_type == rocfft_array_type_hermitian_planar))
-            description->outOffset[1] = out_offsets[1];
-    }
-
-    if(in_strides != nullptr)
-    {
-        description->inStrides.clear();
-        std::copy(
-            in_strides, in_strides + in_strides_size, std::back_inserter(description->inStrides));
-    }
-
-    if(in_distance != 0)
-        description->inDist = in_distance;
-
-    if(out_strides != nullptr)
-    {
-        description->outStrides.clear();
-        std::copy(out_strides,
-                  out_strides + out_strides_size,
-                  std::back_inserter(description->outStrides));
-    }
-
-    if(out_distance != 0)
-        description->outDist = out_distance;
 
     return rocfft_status_success;
 }
@@ -537,144 +514,9 @@ catch(...)
     return rocfft_handle_exception();
 }
 
-bool rocfft_brick_t::empty() const
-{
-    auto len = length();
-    return std::any_of(len.begin(), len.end(), [](int l) { return l == 0; });
-}
-
-size_t rocfft_brick_t::count_elems() const
-{
-    auto len = length();
-    return product(len.begin(), len.end());
-}
-
-std::vector<size_t> rocfft_brick_t::contiguous_strides() const
-{
-    std::vector<size_t> ret;
-    size_t              dist = 1;
-
-    auto len = length();
-    for(size_t i = 0; i < len.size(); ++i)
-    {
-        ret.push_back(dist);
-        dist *= len[i];
-    }
-    return ret;
-}
-
-bool rocfft_brick_t::is_contiguous() const
-{
-    auto contiguous = contiguous_strides();
-
-    auto len = length();
-    // only care about dimensions whose length is greater than 1
-    for(size_t i = 1; i < len.size(); ++i)
-    {
-        if(len[i] > 1)
-        {
-            if(contiguous[i] != stride[i])
-                return false;
-        }
-    }
-    return true;
-}
-
-size_t rocfft_brick_t::slowest_varying_dim() const
-{
-    size_t ret = 0;
-    for(size_t dim = 1; dim < rank(); dim++)
-    {
-        if(upper[dim] > lower[dim] + 1 && stride[dim] > stride[ret])
-            ret = dim;
-    }
-    return ret;
-}
-
-bool rocfft_brick_t::covers_continuous_chunk_of(const rocfft_brick_t& other) const
-{
-    if(rank() != other.rank())
-        return false; // base requirements unmet
-    if(rank() == 0)
-        return true; // both are empty bricks
-    bool ret = true;
-    for(size_t dim = 0; ret && dim < rank(); dim++)
-    {
-        if(dim == other.slowest_varying_dim())
-            ret &= lower[dim] >= other.lower[dim] && upper[dim] <= other.upper[dim];
-        else
-            ret &= lower[dim] == other.lower[dim] && upper[dim] == other.upper[dim];
-        // strides must be identical (unless it's a trivial unit length)
-        ret &= (upper[dim] == lower[dim] + 1 || stride[dim] == other.stride[dim]);
-    }
-    return ret;
-}
-
-rocfft_brick_t rocfft_brick_t::intersect(const rocfft_brick_t& other) const
-{
-    rocfft_brick_t ret;
-
-    for(size_t i = 0; i < lower.size(); ++i)
-        ret.lower.push_back(std::max(lower[i], other.lower[i]));
-
-    for(size_t i = 0; i < upper.size(); ++i)
-        ret.upper.push_back(std::min(upper[i], other.upper[i]));
-
-    return ret;
-}
-
-bool rocfft_brick_t::equal_coords(const rocfft_brick_t& other) const
-{
-    return this->lower == other.lower && this->upper == other.upper;
-}
-
-size_t rocfft_brick_t::offset_in(const rocfft_brick_t& other) const
-{
-    if(rank() != other.rank())
-        std::invalid_argument(
-            "rocfft_brick_t::offset_in: current brick is not of same rank as the given brick.");
-    if(!equal_coords(intersect(other)))
-        std::invalid_argument("rocfft_brick_t::offset_in: current brick is not logically included "
-                              "in the given brick.");
-    size_t offset = 0;
-    for(size_t dim = 0; dim < rank(); dim++)
-        offset += (lower[dim] - other.lower[dim]) * other.stride[dim];
-
-    return offset;
-}
-size_t rocfft_brick_t::offset_in_field(const std::vector<size_t>& fieldStride) const
-{
-    return std::inner_product(lower.begin(), lower.end(), fieldStride.begin(), 0);
-}
-
 std::string rocfft_brick_t::str() const
 {
-    std::string ret;
-    ret += "lower ";
-    for(auto i : lower)
-    {
-        ret += " ";
-        ret += std::to_string(i);
-    }
-
-    ret += " upper ";
-    for(auto i : upper)
-    {
-        ret += " ";
-        ret += std::to_string(i);
-    }
-
-    ret += " stride ";
-    for(auto i : stride)
-    {
-        ret += " ";
-        ret += std::to_string(i);
-    }
-    ret += " comm rank ";
-    ret += std::to_string(location.comm_rank);
-    ret += " device ";
-    ret += std::to_string(location.device);
-    return ret;
+    return layout.str() + " " + location.str();
 }
 
 // internal brick-adding API
@@ -783,20 +625,26 @@ std::string rocfft_bench_command(const rocfft_plan& plan)
 {
     rocfft_params params;
 
-    params.nbatch         = plan->batch;
+    params.nbatch         = plan->batch();
     params.placement      = fft_result_placement_from_rocfft_result_placement(plan->placement);
     params.transform_type = fft_transform_type_from_rocfft_transform_type(plan->transformType);
     params.precision      = fft_precision_from_rocfft_precision(plan->precision);
     params.itype          = fft_array_type_from_rocfft_array_type(plan->desc.inArrayType);
     params.otype          = fft_array_type_from_rocfft_array_type(plan->desc.outArrayType);
-    params.idist          = plan->desc.inDist;
-    params.odist          = plan->desc.outDist;
+    params.idist          = plan->distance(io_data_label::IN);
+    params.odist          = plan->distance(io_data_label::OUT);
     params.scale_factor   = plan->desc.storeOps.scale_factor;
 
     // reverse-copy lengths and strides (col-major to row-major)
-    params.length.assign(plan->lengths.rbegin(), plan->lengths.rend());
-    params.istride.assign(plan->desc.inStrides.rbegin(), plan->desc.inStrides.rend());
-    params.ostride.assign(plan->desc.outStrides.rbegin(), plan->desc.outStrides.rend());
+    const auto lengths  = plan->transformType == rocfft_transform_type_complex_forward
+                                 || plan->transformType == rocfft_transform_type_real_forward
+                              ? plan->lengths(io_data_label::IN)
+                              : plan->lengths(io_data_label::OUT);
+    const auto istrides = plan->strides(io_data_label::IN);
+    const auto ostrides = plan->strides(io_data_label::OUT);
+    params.length.assign(lengths.rbegin(), lengths.rend());
+    params.istride.assign(istrides.rbegin(), istrides.rend());
+    params.ostride.assign(ostrides.rbegin(), ostrides.rend());
     // copy offsets
     params.ioffset.assign(plan->desc.inOffset.begin(), plan->desc.inOffset.end());
     params.ooffset.assign(plan->desc.outOffset.begin(), plan->desc.outOffset.end());
@@ -807,16 +655,20 @@ std::string rocfft_bench_command(const rocfft_plan& plan)
               for(size_t fidx = 0; fidx < src.size(); ++fidx)
               {
                   dest[fidx].bricks.resize(src[fidx].bricks.size());
-                  for(size_t bidx = 0; bidx < src.size(); ++bidx)
+                  for(size_t bidx = 0; bidx < src[fidx].bricks.size(); ++bidx)
                   {
                       fft_params::fft_brick& dest_brick = dest[fidx].bricks[bidx];
                       const rocfft_brick_t&  src_brick  = src[fidx].bricks[bidx];
                       // reverse-copy bricks' coordinates and strides (col-major to row-major)
-                      dest_brick.lower.assign(src_brick.lower.rbegin(), src_brick.lower.rend());
-                      dest_brick.upper.assign(src_brick.upper.rbegin(), src_brick.upper.rend());
-                      dest_brick.stride.assign(src_brick.stride.rbegin(), src_brick.stride.rend());
-                      dest_brick.rank   = src_brick.location.comm_rank;
-                      dest_brick.device = src_brick.location.device;
+                      const auto& src_layout = src_brick.get_layout();
+                      const auto  lower_cm   = src_layout.lower();
+                      const auto  upper_cm   = src_layout.upper();
+                      const auto  strides_cm = src_layout.strides_and_distances();
+                      dest_brick.lower.assign(lower_cm.rbegin(), lower_cm.rend());
+                      dest_brick.upper.assign(upper_cm.rbegin(), upper_cm.rend());
+                      dest_brick.stride.assign(strides_cm.rbegin(), strides_cm.rend());
+                      dest_brick.rank   = src_brick.get_location().comm_rank;
+                      dest_brick.device = src_brick.get_location().device;
                   }
               }
           };
@@ -883,80 +735,79 @@ rocfft_status check_array_type_validity(const rocfft_plan plan)
     return rocfft_status_success;
 }
 
-// Given a rocfft_plan with validated parameters, set the transform parameters for the root of the
-// tree plan.
-void set_rootplan_params(const rocfft_plan plan, NodeMetaData& planData)
+template <io_data_label io>
+bool rocfft_plan_t::expects_single_device_data_for(
+    rocfft_location_t* single_device_data_location) const
 {
-    planData.dimension = plan->rank;
-    planData.batch     = plan->batch;
-    for(size_t i = 0; i < plan->rank; i++)
+    static_assert(io == io_data_label::IN || io == io_data_label::OUT);
+    const auto& io_fields = io == io_data_label::IN ? desc.inFields : desc.outFields;
+    if(io_fields.empty())
     {
-        planData.length.push_back(plan->lengths[i]);
-        planData.outputLength.push_back(plan->outputLengths[i]);
-
-        planData.inStride.push_back(plan->desc.inStrides[i]);
-        planData.outStride.push_back(plan->desc.outStrides[i]);
+        if(single_device_data_location)
+            *single_device_data_location = get_current_location();
+        return true;
     }
-    planData.iDist     = plan->desc.inDist;
-    planData.oDist     = plan->desc.outDist;
-    planData.placement = plan->placement;
-
-    // If in+out fields are specified, currently that means we're
-    // gathering the data to one device and doing FFT there.  So
-    // the FFT becomes in-place.
-    // TODO: if we have no bricks, or just one brick which is the entire FFT, then we can
-    // just do a normal FFT.
-    if(!plan->desc.inFields.empty() && !plan->desc.outFields.empty())
-    {
-        // c2c can be inplace so both input/output can be
-        // contiguous without needing extra buffers
-        if(plan->transformType == rocfft_transform_type_complex_forward
-           || plan->transformType == rocfft_transform_type_complex_inverse)
-        {
-            planData.placement = rocfft_placement_inplace;
-        }
-        // real-complex would require non-contiguous data to be
-        // inplace (which likely means more packing/unpacking and
-        // extra temp buffer usage anyway), so make it
-        // not-in-place instead
-        else
-        {
-            planData.placement = rocfft_placement_notinplace;
-        }
-    }
-    // If we only have outfield, then there's no need to gather.  But we can't assume we can
-    // overwrite input, so the FFT will be outplace to a temp buf
-    else if(plan->desc.inFields.empty() && !plan->desc.outFields.empty())
-    {
-        planData.placement = rocfft_placement_notinplace;
-    }
-    // If we only have infield, then we must gather.
-    else if(!plan->desc.inFields.empty() && plan->desc.outFields.empty())
-    {
-        // If output is contiguous and this is c2c then we can
-        // gather to the output buf and do an inplace FFT.
-        if(plan->is_contiguous_output()
-           && (plan->transformType == rocfft_transform_type_complex_forward
-               || plan->transformType == rocfft_transform_type_complex_inverse))
-            planData.placement = rocfft_placement_inplace;
-        // Otherwise we must gather to a temp buf and do outplace FFT to output
-        else
-            planData.placement = rocfft_placement_notinplace;
-    }
-
-    planData.precision = plan->precision;
-    planData.direction = ((plan->transformType == rocfft_transform_type_complex_forward)
-                          || (plan->transformType == rocfft_transform_type_real_forward))
-                             ? -1
-                             : 1;
-
-    planData.inArrayType  = plan->desc.inArrayType;
-    planData.outArrayType = plan->desc.outArrayType;
-    planData.rootIsC2C    = (planData.inArrayType != rocfft_array_type_real)
-                         && (planData.outArrayType != rocfft_array_type_real);
+    // The plan is consistent with single-device data handling if only
+    // one field is being used and that field has only one brick.
+    // NOTE: if a single-brick field is being used, the brick's data
+    // layout talkes precedence over the plan's.
+    if(io_fields.size() != 1 || io_fields[0].bricks.size() != 1)
+        return false;
+    if(single_device_data_location)
+        *single_device_data_location = io_fields[0].bricks[0].get_location();
+    return true;
 }
 
-void set_bluestein_strides(const rocfft_plan plan, NodeMetaData& planData)
+bool rocfft_plan_t::is_single_device(rocfft_location_t* single_device_io_location) const
+{
+    rocfft_location_t input_data_location, output_data_location;
+    const auto        ret = expects_single_device_data_for<io_data_label::IN>(&input_data_location)
+                     && expects_single_device_data_for<io_data_label::OUT>(&output_data_location)
+                     && input_data_location == output_data_location;
+    if(ret && single_device_io_location)
+        *single_device_io_location = input_data_location;
+    return ret;
+}
+
+rocfft_location_t rocfft_plan_t::get_current_location() const
+{
+    rocfft_location_t current_loc;
+    current_loc.comm_rank = get_local_comm_rank();
+    current_loc.device    = hipInvalidDeviceId;
+    if(hipGetDevice(&current_loc.device) != hipSuccess || current_loc.device == hipInvalidDeviceId)
+        throw std::runtime_error("hipGetDevice failed");
+    return current_loc;
+}
+
+//std::set<rocfft_location_t> rocfft_plan_t::get_used_locations() const
+//{
+//    std::set<rocfft_location_t> ret;
+//    for(const auto& io_fields : {desc.inFields, desc.outFields})
+//    {
+//        for(const auto& io_field : io_fields)
+//        {
+//            for(const auto& brick : io_field.bricks)
+//                ret.insert(brick.location);
+//        }
+//    }
+//    if(ret.empty())
+//    {
+//        // fields unused --> current devices on this process
+//        ret.insert(get_current_location());
+//    }
+//    return ret;
+//}
+
+//rocfft_location_t rocfft_plan_t::get_used_location() const
+//{
+//    const auto ret = get_used_locations();
+//    if(ret.size() != 1)
+//        throw std::runtime_error(
+//            "rocfft_plan_t::get_used_location is restricted to single-device plans");
+//    return *ret.begin();
+//}
+
+static void set_bluestein_strides(const rocfft_plan_t* plan, NodeMetaData& planData)
 {
     std::array<size_t, 3> inStridesBlue  = {0, 0, 0};
     std::array<size_t, 3> outStridesBlue = {0, 0, 0};
@@ -968,16 +819,17 @@ void set_bluestein_strides(const rocfft_plan plan, NodeMetaData& planData)
 
     const auto precision     = plan->precision;
     const auto transformType = plan->transformType;
-    const auto rank          = plan->rank;
-    const auto lengths       = plan->lengths;
+    const auto rank          = plan->rank();
+    const auto fftLength     = transformType == rocfft_transform_type_complex_inverse
+                                   || transformType == rocfft_transform_type_real_inverse
+                                   ? plan->lengths(io_data_label::OUT)
+                                   : plan->lengths(io_data_label::IN);
     const auto placement     = plan->placement;
     const auto dimension     = planData.dimension;
 
     assert(rank == dimension);
 
     // for real inverse transforms we need to look at the complex length
-    auto fftLength
-        = transformType == rocfft_transform_type_real_inverse ? plan->outputLengths : plan->lengths;
 
     lengthsBlue[0] = NodeFactory::SupportedLength(pool, precision, fftLength[0])
                          ? fftLength[0]
@@ -1074,6 +926,107 @@ void set_bluestein_strides(const rocfft_plan plan, NodeMetaData& planData)
     }
     planData.iDistBlue = inDistBlue;
     planData.oDistBlue = outDistBlue;
+}
+
+// Given a rocfft_plan with validated parameters, set the transform parameters for the root of the
+// tree plan.
+/**
+ * @brief Set the rootplan params object
+ * 
+ * @param plan 
+ * @param planData 
+ */
+static std::pair<NodeMetaData, rocfft_location_t>
+    make_single_dev_rootplan(const rocfft_plan_t* plan)
+{
+    NodeMetaData      root_plan(nullptr);
+    rocfft_location_t root_plan_location;
+
+    root_plan.input_layout  = plan->desc.input_layout;
+    root_plan.output_layout = plan->desc.output_layout;
+    root_plan.precision     = plan->precision;
+    root_plan.direction     = ((plan->transformType == rocfft_transform_type_complex_forward)
+                           || (plan->transformType == rocfft_transform_type_real_forward))
+                                  ? -1
+                                  : 1;
+    root_plan.inArrayType   = plan->desc.inArrayType;
+    root_plan.outArrayType  = plan->desc.outArrayType;
+    root_plan.rootIsC2C     = (root_plan.inArrayType != rocfft_array_type_real)
+                          && (root_plan.outArrayType != rocfft_array_type_real);
+    // placement, data layout and root_plan_location left to be set (below)
+    if(plan->is_single_device(&root_plan_location))
+    {
+        // Simply transfer the user's settings
+        root_plan.placement = plan->placement;
+        // /for(auto io : {io_data_label::IN, io_data_label::OUT})
+        // /{
+        // /
+        // /    rocfft_brick_layout_t io_layout(plan, io);
+        // /    const auto            stride_and_dist = io_layout.strides();
+        // /    auto& plan_dist    = io == rocfft_io::INPUT ? root_plan.iDist : root_plan.oDist;
+        // /    auto& plan_strides = io == rocfft_io::INPUT ? root_plan.inStride : root_plan.outStride;
+        // /    plan_dist          = stride_and_dist.back();
+        // /    plan_strides.assign(stride_and_dist.begin(), stride_and_dist.end() - 1);
+        // /}
+    }
+    else
+    {
+        // corner-stone of gather-scatter path: do what seems best
+        //if(plan->expects_single_device_data_for<io_data_label::INPUT>(&root_plan_location))
+        {
+            // reading directly from the non-distributed input buffer (no need to gather)
+            //const rocfft_brick_layout_t input_layout(plan, rocfft_io::INPUT);
+            //// TODO: make it in-place if user has allowed it and layout agreeable
+            //if(plan->placement == rocfft_placement_inplace)
+            //{
+            //    if(root_plan.rootIsC2C)
+            //        root_plan.placement = rocfft_placement_inplace; // always possible
+            //    else if(plan->transformType == rocfft_transform_type_real_inverse)
+            //    {
+            //        // in-place possible if the fastest-varying dimension's stride is 1
+            //        root_plan.placement = input_layout.empty() && input_layout.stride[0] == 1
+            //                                  ? rocfft_placement_inplace
+            //                                  : rocfft_placement_notinplace;
+            //    }
+            //    else
+            //    {
+            //        // in-place possible if the fastest-varying dimension's stride is 1
+            //        // and higher dimenions
+            //    }
+            //}
+            //else
+            {
+                root_plan.placement = rocfft_placement_notinplace;
+            }
+
+            //if(root_plan.placement == rocfft_placement_inplace)
+            //{
+            //    if(root_plan.rootIsC2C)
+            //    {
+            //        root_plan.oDist     = root_plan.iDist;
+            //        root_plan.outStride = root_plan.inStride;
+            //    }
+            //    else
+            //    {
+            //        root_plan.oDist
+            //            = root_plan.direction == -1 ? root_plan.iDist / 2 : 2 * root_plan.iDist;
+            //        root_plan.outStride = root_plan.inStride;
+            //    }
+            //}
+            //else {}
+        }
+        //else if(plan->expects_single_device_data_for<rocfft_io::OUTPUT>(&root_plan_location))
+        //{
+        //}
+        //else
+        //{
+        //    root_plan_location = plan->get_current_location();
+        //}
+    }
+    root_plan.deviceProp = get_curr_device_prop();
+    set_bluestein_strides(plan, root_plan);
+
+    return {root_plan, root_plan_location};
 }
 
 // return an ExecPlan that transposes a brick
@@ -1292,7 +1245,7 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     std::vector<BufferPtr> ret;
 
     auto rank_sorter = [](const rocfft_brick_t& a, const rocfft_brick_t& b) {
-        return a.location.comm_rank < b.location.comm_rank;
+        return a.get_location().comm_rank < b.get_location().comm_rank;
     };
 
     // functor to search for bricks on a comm rank, in a container of bricks
@@ -1301,11 +1254,11 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     {
         bool operator()(const rocfft_brick_t& b, int comm_rank) const
         {
-            return b.location.comm_rank < comm_rank;
+            return b.get_location().comm_rank < comm_rank;
         }
         bool operator()(int comm_rank, const rocfft_brick_t& b) const
         {
-            return comm_rank < b.location.comm_rank;
+            return comm_rank < b.get_location().comm_rank;
         }
     };
 
@@ -1319,16 +1272,18 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     }
 
     // go over the range of bricks on each rank
-    for(auto range = std::equal_range(
-            bricks.begin(), bricks.end(), bricks.front().location.comm_rank, match_comm_rank());
+    for(auto range = std::equal_range(bricks.begin(),
+                                      bricks.end(),
+                                      bricks.front().get_location().comm_rank,
+                                      match_comm_rank());
         range.first != range.second;
         range = std::equal_range(
-            range.second, bricks.end(), range.second->location.comm_rank, match_comm_rank()))
+            range.second, bricks.end(), range.second->get_location().comm_rank, match_comm_rank()))
     {
         // track the index of the user-provided brick
         for(size_t userIdx = 0; range.first != range.second; ++range.first, ++userIdx)
         {
-            ret.emplace_back(ctor(userIdx, range.first->location.comm_rank));
+            ret.emplace_back(ctor(userIdx, range.first->get_location().comm_rank));
         }
         if(range.second == bricks.end())
             break;
@@ -1343,7 +1298,7 @@ std::vector<size_t>
 {
     if(!execution_plan.rootPlan)
         throw std::logic_error("No root plan set in the execution plan communicated to "
-                               "rocfft_plan_t::CreateInputGatheringItems");
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
     std::vector<size_t> gather_plan_items;
     if(execution_plan.inputPtr.ptr_type() == BufferPtr::PtrType::PTR_USER_IN)
     {
@@ -1355,7 +1310,7 @@ std::vector<size_t>
     const auto input_buffers   = GatherUserBuffers(BufferPtr::user_input, input_bricks);
     const auto input_elem_size = element_size(precision, desc.inArrayType);
     // data layout to be observed by the final results of the data-gathering steps
-    const rocfft_brick_t single_dev_input_layout(execution_plan, rocfft_io::INPUT);
+    const rocfft_brick_layout_t single_dev_input_layout(execution_plan, rocfft_io::INPUT);
 
     // Create node that captures data-gathering steps
     std::unique_ptr<CommGather> gather_node;
@@ -1490,7 +1445,7 @@ std::vector<size_t>
 {
     if(!execution_plan.rootPlan)
         throw std::logic_error("No root plan set in the execution plan communicated to "
-                               "rocfft_plan_t::CreateOutputScatteringItems");
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
     std::vector<size_t> scatter_plan_items;
     if(execution_plan.outputPtr.ptr_type() == BufferPtr::PtrType::PTR_USER_OUT)
     {
@@ -1645,8 +1600,9 @@ void rocfft_plan_t::GatherScatterSingleDevicePlan(std::unique_ptr<ExecPlan>&& ex
 {
     // This function is specific to multi-device plans
     if(desc.inFields.empty() && desc.outFields.empty())
-        throw std::logic_error("rocfft_plan_t::GatherScatterSingleDevicePlan is not supposed to be "
-                               "used if input and output fields are unset");
+        throw std::logic_error(
+            std::string(ROCFFT_CURRENT_FUNCTION)
+            + " is not supposed to be used if input and output fields are unset");
     // Ensure fields are real or interleaved - planar is not supported
     if((!desc.inFields.empty() && array_type_is_planar(desc.inArrayType))
        || (!desc.outFields.empty() && array_type_is_planar(desc.outArrayType)))
@@ -1654,7 +1610,7 @@ void rocfft_plan_t::GatherScatterSingleDevicePlan(std::unique_ptr<ExecPlan>&& ex
             "planar data types are not supported for descriptions with input/output fields");
     if(desc.inFields.size() > 1 || desc.outFields.size() > 1)
         throw std::runtime_error("Multi-field descriptions are not supported by "
-                                 "rocfft_plan_t::GatherScatterSingleDevicePlan");
+                                 + std::string(ROCFFT_CURRENT_FUNCTION));
 
     // The smart pointer will be moved into the multi-plan during this
     // function, so keep a plain non-owning pointer
@@ -2679,7 +2635,7 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
         return false;
 
     // input/output Fields must not be empty
-    if(desc.inFields.empty() || desc.outFields.empty())
+    if(is_single_device())
         return false;
 
     // work out what FFT dimensions are already contiguous in the fields
@@ -3430,33 +3386,38 @@ rocfft_status rocfft_plan_create_internal(rocfft_plan                   plan,
                                           const size_t                  number_of_transforms,
                                           const rocfft_plan_description description)
 {
-    if(dimensions > 3)
+    if(dimensions > 3 || dimensions < 1)
         return rocfft_status_invalid_dimensions;
+
+    if(!lengths
+       || std::any_of(lengths, lengths + dimensions, [](const auto& len) { return len == 0; })
+       || number_of_transforms == 0)
+        return rocfft_status_invalid_arg_value;
+    if(description)
+    {
+        for(const auto& io_layout : {description->input_layout, description->output_layout})
+        {
+            // strides are unset iff io_layout.len_rank == 0
+            if(io_layout.get_len_rank() != 0 && io_layout.get_len_rank() != dimensions)
+                return rocfft_status_invalid_strides;
+            // distances are unset iff io_layout.batch_rank == 0
+            if(io_layout.get_batch_rank() != 0 && io_layout.get_batch_rank() != 1)
+                return rocfft_status_invalid_distance;
+        }
+    }
 
     try
     {
-        plan->rank = dimensions;
-        std::copy(lengths, lengths + dimensions, std::back_inserter(plan->lengths));
-        plan->batch         = number_of_transforms;
         plan->placement     = placement;
         plan->precision     = precision;
         plan->transformType = transform_type;
-
-        plan->outputLengths = plan->lengths;
-        if(transform_type == rocfft_transform_type_real_forward
-           || transform_type == rocfft_transform_type_real_inverse)
-        {
-            plan->outputLengths.front() = plan->outputLengths.front() / 2 + 1;
-        }
-        if(transform_type == rocfft_transform_type_real_inverse)
-            std::swap(plan->outputLengths, plan->lengths);
-
         if(description != nullptr)
         {
             plan->desc = *description;
         }
+
         plan->desc.init_defaults(
-            plan->transformType, plan->placement, plan->lengths, plan->outputLengths);
+            plan->transformType, plan->placement, lengths, dimensions, number_of_transforms);
 
         auto rcfft = rocfft_status_success;
 
@@ -3482,7 +3443,8 @@ rocfft_status rocfft_plan_create_internal(rocfft_plan                   plan,
 #endif
 
         // Sort the parameters to be row major, in case they're not
-        plan->sort();
+        plan->desc.sort_io_layouts(transform_type == rocfft_transform_type_real_forward
+                                   || transform_type == rocfft_transform_type_real_inverse);
 
         rcfft = check_array_type_validity(plan);
         if(rcfft != rocfft_status_success)
@@ -3495,49 +3457,23 @@ rocfft_status rocfft_plan_create_internal(rocfft_plan                   plan,
         // Build an optimized multi-device plan, if possible
         plan->ValidateFields();
 
-        // If we have no input/output fields, then the single ExecPlan is
-        // exactly what we need to do.
-        // FIXME: this check should actually be single-brick/no bricks.
-        if(plan->desc.inFields.empty() && plan->desc.outFields.empty())
+        const bool single_dev = plan->is_single_device();
+        if(single_dev || !plan->BuildOptMultiDevicePlan())
         {
-            NodeMetaData rootPlanData(nullptr);
-            set_rootplan_params(plan, rootPlanData);
-            rootPlanData.deviceProp = get_curr_device_prop();
-            set_bluestein_strides(plan, rootPlanData);
-
-            auto singleDevicePlan = BuildSingleDevicePlan(rootPlanData,
-                                                          0,
-                                                          rocfft_location_t::rank0_current_device(),
+            // A single-device plan is required possibly with scatter-gather
+            std::pair<NodeMetaData, rocfft_location_t> root_plan_details
+                = make_single_dev_rootplan(plan);
+            auto singleDevicePlan = BuildSingleDevicePlan(root_plan_details.first,
+                                                          plan->get_local_comm_rank(),
+                                                          root_plan_details.second,
                                                           plan->transformType,
                                                           plan->desc.loadOps,
                                                           plan->desc.storeOps,
-                                                          false);
-            plan->AddMultiPlanItem(std::move(singleDevicePlan), {});
-        }
-        else
-        {
-            if(!plan->BuildOptMultiDevicePlan())
-            {
-                // If optimized multi-device was not possible (either because
-                // multi-device was not requested, or we can't optimize for
-                // that case), fall back to single-device plan
-
-                NodeMetaData rootPlanData(nullptr);
-                set_rootplan_params(plan, rootPlanData);
-                rootPlanData.deviceProp = get_curr_device_prop();
-                set_bluestein_strides(plan, rootPlanData);
-
-                auto singleDevicePlan
-                    = BuildSingleDevicePlan(rootPlanData,
-                                            0,
-                                            rocfft_location_t::rank0_current_device(),
-                                            plan->transformType,
-                                            plan->desc.loadOps,
-                                            plan->desc.storeOps,
-                                            /*"mgpuPlan" = */ true);
-
+                                                          !single_dev);
+            if(single_dev)
+                plan->AddMultiPlanItem(std::move(singleDevicePlan), {});
+            else
                 plan->GatherScatterSingleDevicePlan(std::move(singleDevicePlan));
-            }
         }
 
         plan->AllocateInternalTempBuffers();
@@ -3570,14 +3506,6 @@ rocfft_status rocfft_plan_create(rocfft_plan*                  plan,
 try
 {
     rocfft_plan_allocate(plan);
-
-    size_t log_len[3] = {1, 1, 1};
-    if(dimensions > 0)
-        log_len[0] = lengths[0];
-    if(dimensions > 1)
-        log_len[1] = lengths[1];
-    if(dimensions > 2)
-        log_len[2] = lengths[2];
 
     log_trace(__func__,
               "plan",
@@ -3728,13 +3656,17 @@ try
     rocfft_cout << std::endl;
     rocfft_cout << std::endl;
 
-    rocfft_cout << "dimensions: " << plan->rank << std::endl;
+    rocfft_cout << "dimensions: " << plan->rank() << std::endl;
 
-    rocfft_cout << "lengths: " << plan->lengths[0];
-    for(size_t i = 1; i < plan->rank; i++)
-        rocfft_cout << ", " << plan->lengths[i];
+    const auto lengths = plan->transformType == rocfft_transform_type_complex_forward
+                                 || plan->transformType == rocfft_transform_type_real_forward
+                             ? plan->input_lengths()
+                             : plan->output_lengths();
+    rocfft_cout << "lengths: " << lengths[0];
+    for(auto len : lengths)
+        rocfft_cout << ", " << len;
     rocfft_cout << std::endl;
-    rocfft_cout << "batch size: " << plan->batch << std::endl;
+    rocfft_cout << "batch size: " << plan->batch() << std::endl;
     rocfft_cout << std::endl;
 
     rocfft_cout << "input offset: " << plan->desc.inOffset[0];
@@ -3750,18 +3682,22 @@ try
     rocfft_cout << std::endl;
     rocfft_cout << std::endl;
 
-    rocfft_cout << "input strides: " << plan->desc.inStrides[0];
-    for(size_t i = 1; i < plan->rank; i++)
-        rocfft_cout << ", " << plan->desc.inStrides[i];
+    const auto input_strides = plan->strides(io_data_label::IN);
+    if(!input_strides.empty())
+        rocfft_cout << "input strides: " << input_strides[0];
+    for(size_t i = 1; i < input_strides.size(); i++)
+        rocfft_cout << ", " << input_strides[i];
     rocfft_cout << std::endl;
 
-    rocfft_cout << "output strides: " << plan->desc.outStrides[0];
-    for(size_t i = 1; i < plan->rank; i++)
-        rocfft_cout << ", " << plan->desc.outStrides[i];
+    const auto output_strides = plan->strides(io_data_label::OUT);
+    if(!output_strides.empty())
+        rocfft_cout << "output strides: " << output_strides[0];
+    for(size_t i = 1; i < output_strides.size(); i++)
+        rocfft_cout << ", " << output_strides[i];
     rocfft_cout << std::endl;
 
-    rocfft_cout << "input distance: " << plan->desc.inDist << std::endl;
-    rocfft_cout << "output distance: " << plan->desc.outDist << std::endl;
+    rocfft_cout << "input distance: " << plan->distance(io_data_label::IN) << std::endl;
+    rocfft_cout << "output distance: " << plan->distance(io_data_label::OUT) << std::endl;
     rocfft_cout << std::endl;
 
     plan->desc.loadOps.print(rocfft_cout, {});
