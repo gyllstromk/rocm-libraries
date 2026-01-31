@@ -177,8 +177,8 @@ bool rocfft_plan_description_t::multiple_devices_in_rank(const rocfft_field_t& f
     // collect information on bricks in the field
     for(const auto& brick : field.bricks)
     {
-        auto& devices = rank_devices[brick.get_location().comm_rank];
-        devices.insert(brick.get_location().device);
+        auto& devices = rank_devices[brick.location.comm_rank];
+        devices.insert(brick.location.device);
     }
 
     // any rank needs to have multiple devices to return true
@@ -261,26 +261,17 @@ std::vector<size_t> rocfft_plan_t::strides(io_data_label io) const
 size_t rocfft_plan_t::batch() const
 {
 #ifdef DEBUG
-    if(desc.input_layout.batches() != desc.output_layout.batches())
-        throw std::logic_error("Inconsistent batches between input and output layout detected by "
+    if(desc.input_layout.batch() != desc.output_layout.batch())
+        throw std::logic_error("Inconsistent batch between input and output layout detected by "
                                + std::string(ROCFFT_CURRENT_FUNCTION));
 #endif
 
-    const auto tmp = desc.input_layout.batches();
-    if(tmp.size() != 1)
-        throw std::logic_error("Unexpected number of batch values (" + std::to_string(tmp.size())
-                               + ") encountered by " + std::string(ROCFFT_CURRENT_FUNCTION));
-    return tmp[0];
+    return desc.input_layout.batch();
 }
 
 size_t rocfft_plan_t::distance(io_data_label io) const
 {
-    const auto tmp
-        = io == io_data_label::IN ? desc.input_layout.distances() : desc.output_layout.distances();
-    if(tmp.size() != 1)
-        throw std::logic_error("Unexpected number of distance values (" + std::to_string(tmp.size())
-                               + ") encountered by " + std::string(ROCFFT_CURRENT_FUNCTION));
-    return tmp[0];
+    return io == io_data_label::IN ? desc.input_layout.distance() : desc.output_layout.distance();
 }
 
 size_t rocfft_plan_t::AddMultiPlanItem(std::unique_ptr<MultiPlanItem>&& item,
@@ -570,7 +561,7 @@ try
     // bricks will be recreated with correct rank when we gather all
     // of the brick data at plan creation time.
     auto brick_ptr = std::make_unique<rocfft_brick_t>(
-        field_lower, field_upper, brick_stride, dim, rocfft_location_t{0, deviceID});
+        field_lower, field_upper, brick_stride, dim - 1, 1, rocfft_location_t{0, deviceID});
     *brick = brick_ptr.release();
     return rocfft_status_success;
 }
@@ -660,15 +651,15 @@ std::string rocfft_bench_command(const rocfft_plan& plan)
                       fft_params::fft_brick& dest_brick = dest[fidx].bricks[bidx];
                       const rocfft_brick_t&  src_brick  = src[fidx].bricks[bidx];
                       // reverse-copy bricks' coordinates and strides (col-major to row-major)
-                      const auto& src_layout = src_brick.get_layout();
+                      const auto& src_layout = src_brick.layout;
                       const auto  lower_cm   = src_layout.lower();
                       const auto  upper_cm   = src_layout.upper();
                       const auto  strides_cm = src_layout.strides_and_distances();
                       dest_brick.lower.assign(lower_cm.rbegin(), lower_cm.rend());
                       dest_brick.upper.assign(upper_cm.rbegin(), upper_cm.rend());
                       dest_brick.stride.assign(strides_cm.rbegin(), strides_cm.rend());
-                      dest_brick.rank   = src_brick.get_location().comm_rank;
-                      dest_brick.device = src_brick.get_location().device;
+                      dest_brick.rank   = src_brick.location.comm_rank;
+                      dest_brick.device = src_brick.location.device;
                   }
               }
           };
@@ -754,7 +745,7 @@ bool rocfft_plan_t::expects_single_device_data_for(
     if(io_fields.size() != 1 || io_fields[0].bricks.size() != 1)
         return false;
     if(single_device_data_location)
-        *single_device_data_location = io_fields[0].bricks[0].get_location();
+        *single_device_data_location = io_fields[0].bricks[0].location;
     return true;
 }
 
@@ -942,16 +933,16 @@ static std::pair<NodeMetaData, rocfft_location_t>
     NodeMetaData      root_plan(nullptr);
     rocfft_location_t root_plan_location;
 
-    root_plan.input_layout  = plan->desc.input_layout;
-    root_plan.output_layout = plan->desc.output_layout;
-    root_plan.precision     = plan->precision;
-    root_plan.direction     = ((plan->transformType == rocfft_transform_type_complex_forward)
+    //    root_plan.input_layout  = plan->desc.input_layout;
+    //    root_plan.output_layout = plan->desc.output_layout;
+    root_plan.precision    = plan->precision;
+    root_plan.direction    = ((plan->transformType == rocfft_transform_type_complex_forward)
                            || (plan->transformType == rocfft_transform_type_real_forward))
-                                  ? -1
-                                  : 1;
-    root_plan.inArrayType   = plan->desc.inArrayType;
-    root_plan.outArrayType  = plan->desc.outArrayType;
-    root_plan.rootIsC2C     = (root_plan.inArrayType != rocfft_array_type_real)
+                                 ? -1
+                                 : 1;
+    root_plan.inArrayType  = plan->desc.inArrayType;
+    root_plan.outArrayType = plan->desc.outArrayType;
+    root_plan.rootIsC2C    = (root_plan.inArrayType != rocfft_array_type_real)
                           && (root_plan.outArrayType != rocfft_array_type_real);
     // placement, data layout and root_plan_location left to be set (below)
     if(plan->is_single_device(&root_plan_location))
@@ -1245,7 +1236,7 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     std::vector<BufferPtr> ret;
 
     auto rank_sorter = [](const rocfft_brick_t& a, const rocfft_brick_t& b) {
-        return a.get_location().comm_rank < b.get_location().comm_rank;
+        return a.location.comm_rank < b.location.comm_rank;
     };
 
     // functor to search for bricks on a comm rank, in a container of bricks
@@ -1254,11 +1245,11 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     {
         bool operator()(const rocfft_brick_t& b, int comm_rank) const
         {
-            return b.get_location().comm_rank < comm_rank;
+            return b.location.comm_rank < comm_rank;
         }
         bool operator()(int comm_rank, const rocfft_brick_t& b) const
         {
-            return comm_rank < b.get_location().comm_rank;
+            return comm_rank < b.location.comm_rank;
         }
     };
 
@@ -1272,18 +1263,16 @@ static std::vector<BufferPtr> GatherUserBuffers(BufferPtrConstruct              
     }
 
     // go over the range of bricks on each rank
-    for(auto range = std::equal_range(bricks.begin(),
-                                      bricks.end(),
-                                      bricks.front().get_location().comm_rank,
-                                      match_comm_rank());
+    for(auto range = std::equal_range(
+            bricks.begin(), bricks.end(), bricks.front().location.comm_rank, match_comm_rank());
         range.first != range.second;
         range = std::equal_range(
-            range.second, bricks.end(), range.second->get_location().comm_rank, match_comm_rank()))
+            range.second, bricks.end(), range.second->location.comm_rank, match_comm_rank()))
     {
         // track the index of the user-provided brick
         for(size_t userIdx = 0; range.first != range.second; ++range.first, ++userIdx)
         {
-            ret.emplace_back(ctor(userIdx, range.first->get_location().comm_rank));
+            ret.emplace_back(ctor(userIdx, range.first->location.comm_rank));
         }
         if(range.second == bricks.end())
             break;
@@ -1310,12 +1299,12 @@ std::vector<size_t>
     const auto input_buffers   = GatherUserBuffers(BufferPtr::user_input, input_bricks);
     const auto input_elem_size = element_size(precision, desc.inArrayType);
     // data layout to be observed by the final results of the data-gathering steps
-    const rocfft_brick_layout_t single_dev_input_layout(execution_plan, rocfft_io::INPUT);
+    const auto& single_dev_input_layout = execution_plan.rootPlan->input_layout;
 
     // Create node that captures data-gathering steps
     std::unique_ptr<CommGather> gather_node;
     if(std::all_of(input_bricks.begin(), input_bricks.end(), [&](const rocfft_brick_t& brick) {
-           return brick.covers_continuous_chunk_of(single_dev_input_layout);
+           return brick.layout.is_continuous_in(single_dev_input_layout);
        }))
     {
         // All inputs can be copied directly into the execution_plan's input buffer
@@ -1333,8 +1322,8 @@ std::vector<size_t>
                                       {ibrick.location,
                                        input_buffers[b_idx],
                                        /* srcOffset = */ 0,
-                                       ibrick.offset_in(single_dev_input_layout),
-                                       compute_ptrdiff(ibrick.length(), ibrick.stride)});
+                                       ibrick.layout.offset_in(single_dev_input_layout),
+                                       ibrick.layout.full_count()});
         }
         gather_plan_items.push_back(AddMultiPlanItem(std::move(gather_node), antecedents));
     }
@@ -1343,12 +1332,12 @@ std::vector<size_t>
         // At least one of the inputs cannot be copied directly into the execution plan's
         // input buffer. A temporary buffer is used to pack input buffers locally before
         // transposing it to match the data layout that's expected by the execution plan.
-        const rocfft_brick_t packed_layout(single_dev_input_layout.length(),
-                                           execution_plan.location);
-        TempBufferLease      packing_temp_buffer(tempBuffers,
+        const io_data_layout_t packed_layout(single_dev_input_layout.lengths(),
+                                             single_dev_input_layout.batches());
+        TempBufferLease        packing_temp_buffer(tempBuffers,
                                             local_comm_rank,
                                             execution_plan.location,
-                                            packed_layout.count_elems() * input_elem_size);
+                                            packed_layout.logical_count() * input_elem_size);
         gather_node = std::make_unique<CommGather>(local_comm_rank,
                                                    precision,
                                                    desc.inArrayType,
@@ -1368,16 +1357,16 @@ std::vector<size_t>
         for(size_t b_idx = 0; b_idx < input_bricks.size(); ++b_idx)
         {
             const auto& ibrick = input_bricks[b_idx];
-            if(ibrick.is_contiguous())
+
+            if(ibrick.layout.is_contiguous())
             {
                 // a direct copy into packing_temp_buffer may be done
-                gather_node_raw_ptr->AddOperation(
-                    local_comm_rank,
-                    {ibrick.location,
-                     input_buffers[b_idx],
-                     /* srcOffset = */ 0,
-                     packed_offset,
-                     compute_ptrdiff(ibrick.length(), ibrick.stride)});
+                gather_node_raw_ptr->AddOperation(local_comm_rank,
+                                                  {ibrick.location,
+                                                   input_buffers[b_idx],
+                                                   /* srcOffset = */ 0,
+                                                   packed_offset,
+                                                   ibrick.layout.logical_count()});
             }
             else
             {
@@ -1390,19 +1379,19 @@ std::vector<size_t>
                 local_packed_chunk.emplace_back(tempBuffers,
                                                 local_comm_rank,
                                                 ibrick.location,
-                                                ibrick.count_elems() * input_elem_size);
+                                                ibrick.layout.logical_count() * input_elem_size);
                 const auto packIdx = AddMultiPlanItem(
                     transpose_brick(local_comm_rank,
                                     ibrick.location,
-                                    ibrick.length(),
+                                    ibrick.layout.lengths_and_batches(),
                                     precision,
                                     desc.inArrayType,
                                     input_buffers[b_idx],
                                     /*offsetIn = */ 0,
-                                    ibrick.stride,
+                                    ibrick.layout.strides_and_distances(),
                                     BufferPtr::temp(local_packed_chunk.back().data()),
                                     /*offsetOut = */ 0,
-                                    ibrick.contiguous_strides(),
+                                    ibrick.layout.contiguous_strides_and_distances(),
                                     std::move(local_pack_description)),
                     antecedents);
                 AddAntecedent(gatherIdx, packIdx);
@@ -1413,7 +1402,7 @@ std::vector<size_t>
                      BufferPtr::temp(local_packed_chunk.back().data()),
                      /*srcOffset*/ 0,
                      packed_offset,
-                     ibrick.count_elems()});
+                     ibrick.layout.logical_count()});
             }
             std::string description
                 = "unpack brick " + std::to_string(b_idx)
@@ -1421,18 +1410,18 @@ std::vector<size_t>
             gather_plan_items.push_back(
                 AddMultiPlanItem(transpose_brick(local_comm_rank,
                                                  execution_plan.location,
-                                                 ibrick.length(),
+                                                 ibrick.layout.lengths_and_batches(),
                                                  precision,
                                                  desc.inArrayType,
                                                  BufferPtr::temp(packing_temp_buffer.data()),
                                                  packed_offset,
-                                                 ibrick.contiguous_strides(),
+                                                 ibrick.layout.contiguous_strides_and_distances(),
                                                  execution_plan.inputPtr,
-                                                 ibrick.offset_in(single_dev_input_layout),
-                                                 single_dev_input_layout.stride,
+                                                 ibrick.layout.offset_in(single_dev_input_layout),
+                                                 single_dev_input_layout.strides_and_distances(),
                                                  std::move(description)),
                                  {gatherIdx}));
-            packed_offset += ibrick.count_elems();
+            packed_offset += ibrick.layout.logical_count();
         }
     }
     return gather_plan_items;
@@ -1457,12 +1446,12 @@ std::vector<size_t>
     const auto output_buffers   = GatherUserBuffers(BufferPtr::user_output, output_bricks);
     const auto output_elem_size = element_size(precision, desc.outArrayType);
     // data layout of the results to be scattered
-    const rocfft_brick_t single_dev_output_layout(execution_plan, rocfft_io::OUTPUT);
+    const auto& single_dev_output_layout = execution_plan.rootPlan->output_layout;
 
     // Create node that captures data-scattering steps
     std::unique_ptr<CommScatter> scatter_node;
     if(std::all_of(output_bricks.begin(), output_bricks.end(), [&](const rocfft_brick_t& brick) {
-           return brick.covers_continuous_chunk_of(single_dev_output_layout);
+           return brick.layout.is_continuous_in(single_dev_output_layout);
        }))
     {
         // All outputs are continuous chunks from the execution_plan's output buffer
@@ -1476,9 +1465,9 @@ std::vector<size_t>
             scatter_node->AddOperation(local_comm_rank,
                                        {obrick.location,
                                         output_buffers[b_idx],
-                                        obrick.offset_in(single_dev_output_layout),
+                                        obrick.layout.offset_in(single_dev_output_layout),
                                         0,
-                                        compute_ptrdiff(obrick.length(), obrick.stride)});
+                                        obrick.layout.full_count()});
         }
         scatter_plan_items.push_back(AddMultiPlanItem(std::move(scatter_node), antecedents));
     }
@@ -1488,12 +1477,12 @@ std::vector<size_t>
         // output buffer. A temporary buffer is used to pack the successive output chunks
         // contiguously. These (contiguous) chunks are then scattered and unpacked into their
         // the respective destinations.
-        const rocfft_brick_t packed_layout(single_dev_output_layout.length(),
-                                           execution_plan.location);
-        TempBufferLease      packing_temp_buffer(tempBuffers,
+        const io_data_layout_t packed_layout(single_dev_output_layout.lengths_and_batches(),
+                                             single_dev_output_layout.strides_and_distances());
+        TempBufferLease        packing_temp_buffer(tempBuffers,
                                             local_comm_rank,
                                             execution_plan.location,
-                                            packed_layout.count_elems() * output_elem_size);
+                                            packed_layout.logical_count() * output_elem_size);
         scatter_node              = std::make_unique<CommScatter>(precision,
                                                      desc.outArrayType,
                                                      execution_plan.location,
@@ -1516,22 +1505,22 @@ std::vector<size_t>
                   + std::to_string(obrick.location.device) + " (rank "
                   + std::to_string(obrick.location.comm_rank) + ") before scatter";
 
-            const auto packIdx
-                = AddMultiPlanItem(transpose_brick(local_comm_rank,
-                                                   execution_plan.location,
-                                                   obrick.length(),
-                                                   precision,
-                                                   desc.outArrayType,
-                                                   execution_plan.outputPtr,
-                                                   obrick.offset_in(single_dev_output_layout),
-                                                   single_dev_output_layout.stride,
-                                                   BufferPtr::temp(packing_temp_buffer.data()),
-                                                   packed_offset,
-                                                   obrick.contiguous_strides(),
-                                                   std::move(description)),
-                                   antecedents);
+            const auto packIdx = AddMultiPlanItem(
+                transpose_brick(local_comm_rank,
+                                execution_plan.location,
+                                obrick.layout.lengths_and_batches(),
+                                precision,
+                                desc.outArrayType,
+                                execution_plan.outputPtr,
+                                obrick.layout.offset_in(single_dev_output_layout),
+                                single_dev_output_layout.strides_and_distances(),
+                                BufferPtr::temp(packing_temp_buffer.data()),
+                                packed_offset,
+                                obrick.layout.contiguous_strides_and_distances(),
+                                std::move(description)),
+                antecedents);
             AddAntecedent(scatter_idx, packIdx);
-            if(obrick.is_contiguous())
+            if(obrick.layout.is_contiguous())
             {
                 // Bricks are packed to be contiguous - if output is the
                 // same shape, then there's no need for unpacking
@@ -1540,7 +1529,7 @@ std::vector<size_t>
                                                     output_buffers[b_idx],
                                                     packed_offset,
                                                     0,
-                                                    obrick.count_elems()});
+                                                    obrick.layout.logical_count()});
             }
             else
             {
@@ -1548,7 +1537,7 @@ std::vector<size_t>
                 local_packed_chunk.emplace_back(tempBuffers,
                                                 local_comm_rank,
                                                 obrick.location,
-                                                obrick.count_elems() * output_elem_size);
+                                                obrick.layout.logical_count() * output_elem_size);
 
                 // send the data
                 scatter_node_raw_ptr->AddOperation(
@@ -1557,7 +1546,7 @@ std::vector<size_t>
                      BufferPtr::temp(local_packed_chunk.back().data()),
                      packed_offset,
                      0,
-                     obrick.count_elems()});
+                     obrick.layout.logical_count()});
 
                 // unpack data after sending
                 description = "unpack brick " + std::to_string(b_idx)
@@ -1566,19 +1555,19 @@ std::vector<size_t>
                 scatter_plan_items.push_back(AddMultiPlanItem(
                     transpose_brick(local_comm_rank,
                                     obrick.location,
-                                    obrick.length(),
+                                    obrick.layout.lengths_and_batches(),
                                     precision,
                                     desc.outArrayType,
                                     BufferPtr::temp(local_packed_chunk.back().data()),
                                     0,
-                                    obrick.contiguous_strides(),
+                                    obrick.layout.contiguous_strides_and_distances(),
                                     output_buffers[b_idx],
                                     0,
-                                    obrick.stride,
+                                    obrick.layout.strides_and_distances(),
                                     std::move(description)),
                     {scatter_idx}));
             }
-            packed_offset += obrick.count_elems();
+            packed_offset += obrick.layout.logical_count();
         }
     }
     return scatter_plan_items;
@@ -1589,7 +1578,7 @@ std::vector<size_t>
 static bool DimensionSplitInField(size_t length, size_t dimIdx, const rocfft_field_t& field)
 {
     for(const auto& b : field.bricks)
-        if(b.length()[dimIdx] != length)
+        if(b.layout.lengths_and_batches()[dimIdx] != length)
             return true;
     return false;
 }
@@ -1621,7 +1610,12 @@ void rocfft_plan_t::GatherScatterSingleDevicePlan(std::unique_ptr<ExecPlan>&& ex
     // Note: that input buffer is also the final destination of the gather operation
     // (if any).
     std::optional<TempBufferLease> exec_plan_input, exec_plan_output;
-    if(!desc.inFields.empty() && desc.outFields.empty() && is_contiguous_output()
+    if(!desc.inFields.empty()
+       && desc.outFields.empty()
+       /* LOOOOOOOK AT THIS 
+       
+       
+       && is_contiguous_output()*/
        && execPlan->rootPlan->placement == rocfft_placement_inplace)
     {
         // We can gather directly into the output buffer and will operate
@@ -1918,8 +1912,8 @@ void rocfft_plan_t::C2CField(const rocfft_field_t&          field,
             auto transformItem              = C2CBrickOneDimension(*this,
                                                       dimIdx,
                                                       inBrick.location,
-                                                      inBrick.length(),
-                                                      inBrick.stride,
+                                                      inBrick.layout.lengths_and_batches(),
+                                                      inBrick.layout.strides_and_distances(),
                                                       fftInput,
                                                       output[i],
                                                       appliedLoadOps,
@@ -1958,39 +1952,38 @@ static rocfft_field_t MakeFieldDimContiguous(const rocfft_field_t&      field,
     if(!splitDim)
         throw std::runtime_error("not enough lengths to split to make dim contiguous");
 
+    std::vector<size_t> brick_lower(length.size()), brick_upper(length.size()),
+        brick_strides(length.size());
     for(size_t i = 0; i < out.bricks.size(); ++i)
     {
-        auto& outBrick = out.bricks[i];
-
-        // start lower and upper at origin and max, respectively
-        std::fill(outBrick.lower.begin(), outBrick.lower.end(), 0);
-        outBrick.upper = length;
-
+        // reset lower and upper to origin and max
+        std::fill(brick_lower.begin(), brick_lower.end(), 0);
+        std::copy(length.begin(), length.end(), brick_upper.begin());
         // divide up the split dim
-        outBrick.lower[*splitDim] = length[*splitDim] / out.bricks.size() * i;
+        brick_lower[*splitDim] = length[*splitDim] / out.bricks.size() * i;
         // last brick needs to include the whole length
         if(i == out.bricks.size() - 1)
-            outBrick.upper[*splitDim] = length[*splitDim];
+            brick_upper[*splitDim] = length[*splitDim];
         else
-            outBrick.upper[*splitDim] = length[*splitDim] / out.bricks.size() * (i + 1);
-
-        auto brickLength = outBrick.length();
-
+            brick_upper[*splitDim] = length[*splitDim] / out.bricks.size() * (i + 1);
         // set strides - contiguous dim has stride 1
-        size_t dist             = 1;
-        outBrick.stride[dimIdx] = dist;
-        dist *= brickLength[dimIdx];
+        size_t dist           = 1;
+        brick_strides[dimIdx] = dist;
+        dist *= (brick_upper[dimIdx] - brick_lower[dimIdx]);
         // split dim is contiguous after that
-        outBrick.stride[*splitDim] = dist;
-        dist *= brickLength[*splitDim];
+        brick_strides[*splitDim] = dist;
+        dist *= (brick_upper[*splitDim] - brick_lower[*splitDim]);
         // fill in remaining strides
-        for(size_t s = 0; s < outBrick.stride.size(); ++s)
+        for(size_t s = 0; s < brick_strides.size(); ++s)
         {
             if(s == dimIdx || s == *splitDim)
                 continue;
-            outBrick.stride[s] = dist;
-            dist *= brickLength[s];
+            brick_strides[s] = dist;
+            dist *= (brick_upper[s] - brick_lower[s]);
         }
+
+        out.bricks[i].layout = io_data_layout_t(
+            brick_lower.data(), brick_upper.data(), brick_strides.data(), length.size() - 1, 1);
     }
     return out;
 }
@@ -2051,36 +2044,34 @@ void rocfft_plan_t::GlobalTransposeP2P(size_t                     elem_size,
         {
             const auto& outBrick = outField.bricks[outBrickIdx];
 
-            auto intersection = inBrick.intersect(outBrick);
-            if(intersection.empty())
+            if(!inBrick.layout.overlaps(outBrick.layout))
                 continue;
-            intersection.stride = intersection.contiguous_strides();
+            const auto intersection = io_data_layout_t::make_contiguous_intersection_of(
+                inBrick.layout, outBrick.layout);
 
             // pack data for communication
             packBufs.reserve(packBufs.size() + 2);
-            TempBufferLease& pack = packBufs.emplace_back(tempBuffers,
+            TempBufferLease& pack     = packBufs.emplace_back(tempBuffers,
                                                           local_comm_rank,
                                                           inBrick.location,
-                                                          intersection.count_elems() * elem_size);
-            TempBufferLease& recv = packBufs.emplace_back(tempBuffers,
+                                                          intersection.logical_count() * elem_size);
+            TempBufferLease& recv     = packBufs.emplace_back(tempBuffers,
                                                           local_comm_rank,
                                                           outBrick.location,
-                                                          intersection.count_elems() * elem_size);
-            auto             packIdx
-                = AddMultiPlanItem(transpose_brick(local_comm_rank,
-                                                   inBrick.location,
-                                                   intersection.length(),
-                                                   precision,
-                                                   desc.inArrayType,
-                                                   input[inBrickIdx],
-                                                   intersection.offset_in_field(inBrick.stride)
-                                                       - inBrick.offset_in_field(inBrick.stride),
-                                                   inBrick.stride,
-                                                   BufferPtr::temp(pack.data()),
-                                                   0,
-                                                   intersection.stride,
-                                                   "pack brick for global transpose"),
-                                   {inputAntecedents[inBrickIdx]});
+                                                          intersection.logical_count() * elem_size);
+            auto             packIdx  = AddMultiPlanItem(transpose_brick(local_comm_rank,
+                                                            inBrick.location,
+                                                            intersection.lengths_and_batches(),
+                                                            precision,
+                                                            desc.inArrayType,
+                                                            input[inBrickIdx],
+                                                            intersection.offset_in(inBrick.layout),
+                                                            inBrick.layout.strides_and_distances(),
+                                                            BufferPtr::temp(pack.data()),
+                                                            0,
+                                                            intersection.strides_and_distances(),
+                                                            "pack brick for global transpose"),
+                                            {inputAntecedents[inBrickIdx]});
             multiPlan[packIdx]->group = itemGroup;
             multiPlan[packIdx]->description
                 = "pack " + std::to_string(inBrickIdx) + " + " + std::to_string(outBrickIdx);
@@ -2089,7 +2080,7 @@ void rocfft_plan_t::GlobalTransposeP2P(size_t                     elem_size,
             auto sendOp = std::make_unique<CommPointToPoint>(local_comm_rank,
                                                              precision,
                                                              desc.inArrayType,
-                                                             intersection.count_elems(),
+                                                             intersection.logical_count(),
                                                              inBrick.location,
                                                              BufferPtr::temp(pack.data()),
                                                              0,
@@ -2106,16 +2097,15 @@ void rocfft_plan_t::GlobalTransposeP2P(size_t                     elem_size,
             auto unpackIdx
                 = AddMultiPlanItem(transpose_brick(local_comm_rank,
                                                    outBrick.location,
-                                                   intersection.length(),
+                                                   intersection.lengths_and_batches(),
                                                    precision,
                                                    desc.inArrayType,
                                                    BufferPtr::temp(recv.data()),
                                                    0,
-                                                   intersection.stride,
+                                                   intersection.strides_and_distances(),
                                                    output[outBrickIdx],
-                                                   intersection.offset_in_field(outBrick.stride)
-                                                       - outBrick.offset_in_field(outBrick.stride),
-                                                   outBrick.stride,
+                                                   intersection.offset_in(outBrick.layout),
+                                                   outBrick.layout.strides_and_distances(),
                                                    "unpack brick for global transpose"),
                                    {sendIdx});
             multiPlan[unpackIdx]->group = itemGroup;
@@ -2231,13 +2221,14 @@ void rocfft_plan_t::GlobalTransposeA2A(size_t                     elem_size,
             const auto& outBrick = outField.bricks[outBrickIdx];
             const auto  outRank  = outBrick.location.comm_rank;
 
-            auto intersection = inBrick.intersect(outBrick);
-            if(intersection.empty())
+            if(!inBrick.layout.overlaps(outBrick.layout))
                 continue;
+            const auto intersection = io_data_layout_t::make_contiguous_intersection_of(
+                inBrick.layout, outBrick.layout);
 
             conn.add_connection(inRank, outRank);
 
-            const auto elems = intersection.count_elems();
+            const auto elems = intersection.logical_count();
 
             if(inRank == local_comm_rank)
             {
@@ -2291,10 +2282,10 @@ void rocfft_plan_t::GlobalTransposeA2A(size_t                     elem_size,
             const auto& outBrick = outField.bricks[outBrickIdx];
             const auto  outRank  = outBrick.location.comm_rank;
 
-            auto intersection = inBrick.intersect(outBrick);
-            if(intersection.empty())
+            if(!inBrick.layout.overlaps(outBrick.layout))
                 continue;
-            intersection.stride = intersection.contiguous_strides();
+            const auto intersection = io_data_layout_t::make_contiguous_intersection_of(
+                inBrick.layout, outBrick.layout);
 
             // this transpose will only actually run if inRank ==
             // local_comm_rank, but adding it to the plan so all
@@ -2302,21 +2293,20 @@ void rocfft_plan_t::GlobalTransposeA2A(size_t                     elem_size,
             //
             // if(inRank == local_comm_rank)
             {
-                auto pack_op = AddMultiPlanItem(
-                    transpose_brick(local_comm_rank,
-                                    inBrick.location,
-                                    intersection.length(),
-                                    precision,
-                                    desc.inArrayType,
-                                    input[inBrickIdx],
-                                    intersection.offset_in_field(inBrick.stride)
-                                        - inBrick.offset_in_field(inBrick.stride),
-                                    inBrick.stride,
-                                    BufferPtr::temp(send_buf.data()),
-                                    send_offsets[outRank],
-                                    intersection.stride,
-                                    "pack brick for global transpose"),
-                    inputAntecedents);
+                auto pack_op
+                    = AddMultiPlanItem(transpose_brick(local_comm_rank,
+                                                       inBrick.location,
+                                                       intersection.lengths_and_batches(),
+                                                       precision,
+                                                       desc.inArrayType,
+                                                       input[inBrickIdx],
+                                                       intersection.offset_in(inBrick.layout),
+                                                       inBrick.layout.strides_and_distances(),
+                                                       BufferPtr::temp(send_buf.data()),
+                                                       send_offsets[outRank],
+                                                       intersection.strides_and_distances(),
+                                                       "pack brick for global transpose"),
+                                       inputAntecedents);
                 multiPlan[pack_op]->group = itemGroup;
                 multiPlan[pack_op]->description
                     = "pack " + std::to_string(inBrickIdx) + " + " + std::to_string(outBrickIdx);
@@ -2329,21 +2319,20 @@ void rocfft_plan_t::GlobalTransposeA2A(size_t                     elem_size,
             //
             // if(outRank == local_comm_rank)
             {
-                auto unpack_op = AddMultiPlanItem(
-                    transpose_brick(local_comm_rank,
-                                    outBrick.location,
-                                    intersection.length(),
-                                    precision,
-                                    desc.inArrayType,
-                                    BufferPtr::temp(recv_buf.data()),
-                                    recv_offsets[inRank],
-                                    intersection.stride,
-                                    output[outBrickIdx],
-                                    intersection.offset_in_field(outBrick.stride)
-                                        - outBrick.offset_in_field(outBrick.stride),
-                                    outBrick.stride,
-                                    "unpack brick for global transpose"),
-                    {});
+                auto unpack_op
+                    = AddMultiPlanItem(transpose_brick(local_comm_rank,
+                                                       outBrick.location,
+                                                       intersection.lengths_and_batches(),
+                                                       precision,
+                                                       desc.inArrayType,
+                                                       BufferPtr::temp(recv_buf.data()),
+                                                       recv_offsets[inRank],
+                                                       intersection.strides_and_distances(),
+                                                       output[outBrickIdx],
+                                                       intersection.offset_in(outBrick.layout),
+                                                       outBrick.layout.strides_and_distances(),
+                                                       "unpack brick for global transpose"),
+                                       {});
                 multiPlan[unpack_op]->group = itemGroup;
                 multiPlan[unpack_op]->description
                     = "unpack " + std::to_string(inBrickIdx) + " + " + std::to_string(outBrickIdx);
@@ -2413,12 +2402,13 @@ inline std::array<int, 3> infer_grid_from_bricks(const std::vector<rocfft_brick_
     std::set<size_t> xset, yset, zset;
     for(const auto& b : bricks)
     {
-        if(b.lower.size() >= 1)
-            xset.insert(b.lower[0]);
-        if(b.lower.size() >= 2)
-            yset.insert(b.lower[1]);
-        if(b.lower.size() >= 3)
-            zset.insert(b.lower[2]);
+        const auto brick_lower = b.layout.lower();
+        if(brick_lower.size() >= 1)
+            xset.insert(brick_lower[0]);
+        if(brick_lower.size() >= 2)
+            yset.insert(brick_lower[1]);
+        if(brick_lower.size() >= 3)
+            zset.insert(brick_lower[2]);
     }
     int nx = std::max(1, static_cast<int>(xset.size()));
     int ny = std::max(1, static_cast<int>(yset.size()));
@@ -2437,8 +2427,7 @@ rocfft_field_t MakeFieldWithPencilSplit(const rocfft_field_t&      currentField,
     int P = split_sizes[0], Q = split_sizes[1];
     int n_bricks = P * Q;
 
-    rocfft_field_t out = currentField;
-    out.bricks.resize(n_bricks);
+    rocfft_field_t out;
 
     const int ndim = static_cast<int>(lengthsWithBatch.size());
     for(int i = 0; i < 2; ++i)
@@ -2457,43 +2446,43 @@ rocfft_field_t MakeFieldWithPencilSplit(const rocfft_field_t&      currentField,
     }
 
     // distribute location/device assignments round-robin
+    std::vector<size_t> brick_lower(ndim), brick_upper(ndim), brick_strides(ndim);
     for(int i = 0; i < n_bricks; ++i)
     {
-        auto& brick = out.bricks[i];
-
         // compute 2D (p, q) indices for this brick
         int p = i / Q;
         int q = i % Q;
 
         // set bounds for each axis
-        for(int d = 0; d < ndim; ++d)
-        {
-            brick.lower[d] = 0;
-            brick.upper[d] = lengthsWithBatch[d];
-        }
+        std::fill(brick_lower.begin(), brick_lower.end(), 0);
+        std::copy(lengthsWithBatch.begin(), lengthsWithBatch.end(), brick_upper.begin());
 
         int axis_p = split_axes[0];
         int axis_q = split_axes[1];
 
         int len_p           = lengthsWithBatch[axis_p];
         int len_q           = lengthsWithBatch[axis_q];
-        brick.lower[axis_p] = len_p * p / P;
-        brick.upper[axis_p] = len_p * (p + 1) / P;
-        brick.lower[axis_q] = len_q * q / Q;
-        brick.upper[axis_q] = len_q * (q + 1) / Q;
+        brick_lower[axis_p] = len_p * p / P;
+        brick_upper[axis_p] = len_p * (p + 1) / P;
+        brick_lower[axis_q] = len_q * q / Q;
+        brick_upper[axis_q] = len_q * (q + 1) / Q;
 
         // contiguous strides
-        const auto brickLength = brick.length();
-        int        dist        = 1;
-        for(size_t s = 0; s < brick.stride.size(); ++s)
+        int dist = 1;
+        for(size_t s = 0; s < brick_strides.size(); ++s)
         {
-            brick.stride[s] = dist;
-            dist *= brickLength[s];
+            brick_strides[s] = dist;
+            dist *= brick_upper[s] - brick_lower[s];
         }
 
         // assign device/rank in a round-robin fashion
         const auto& ref_brick = currentField.bricks[i % currentField.bricks.size()];
-        brick.location        = ref_brick.location;
+        out.bricks.emplace_back(brick_lower.data(),
+                                brick_upper.data(),
+                                brick_strides.data(),
+                                ndim - 1,
+                                1,
+                                ref_brick.location);
     }
 
     return out;
@@ -2642,11 +2631,12 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
     std::vector<size_t> contiguousInputDims;
     std::vector<size_t> contiguousOutputDims;
     std::vector<size_t> nonContiguousDims;
-    for(size_t dimIdx = 0; dimIdx < rank; ++dimIdx)
+    const auto          input_lengths = lengths(io_data_label::IN);
+    for(size_t dimIdx = 0; dimIdx < rank(); ++dimIdx)
     {
-        if(!DimensionSplitInField(lengths[dimIdx], dimIdx, desc.inFields.front()))
+        if(!DimensionSplitInField(input_lengths[dimIdx], dimIdx, desc.inFields.front()))
             contiguousInputDims.push_back(dimIdx);
-        else if(!DimensionSplitInField(lengths[dimIdx], dimIdx, desc.outFields.front()))
+        else if(!DimensionSplitInField(input_lengths[dimIdx], dimIdx, desc.outFields.front()))
             contiguousOutputDims.push_back(dimIdx);
         else
             nonContiguousDims.push_back(dimIdx);
@@ -2673,8 +2663,10 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
     for(size_t inBrickIdx = 0; inBrickIdx < desc.inFields.front().bricks.size(); ++inBrickIdx)
     {
         const auto& inBrick = desc.inFields.front().bricks[inBrickIdx];
-        inputTemp.emplace_back(
-            tempBuffers, local_comm_rank, inBrick.location, inBrick.count_elems() * elem_size);
+        inputTemp.emplace_back(tempBuffers,
+                               local_comm_rank,
+                               inBrick.location,
+                               inBrick.layout.logical_count() * elem_size);
         inputFFTBufs.emplace_back(BufferPtr::temp(inputTemp.back().data()));
     }
 
@@ -2693,11 +2685,11 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
              {},
              inputFFTItems);
 
-    auto lengthsWithBatch = lengths;
-    lengthsWithBatch.push_back(batch);
+    auto lengthsWithBatch = input_lengths;
+    lengthsWithBatch.push_back(batch());
 
     // track which dimensions have already been FFTed
-    std::vector<int> fft_done(rank, 0);
+    std::vector<int> fft_done(rank(), 0);
     for(auto d : contiguousInputDims)
         fft_done[d] = 1;
 
@@ -2717,11 +2709,11 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
 
     bool pencil_to_pencil = false;
     // plan transposition steps
-    if(num_split_dims_in >= 2 && num_split_dims_out >= 2 && rank == 3)
+    if(num_split_dims_in >= 2 && num_split_dims_out >= 2 && rank() == 3)
     {
         get_transpose_plan(in_grid,
                            out_grid,
-                           {lengths[0], lengths[1], lengths[2]},
+                           {input_lengths[0], input_lengths[1], input_lengths[2]},
                            grids_sequence,
                            transpose_sequence);
 
@@ -2794,7 +2786,8 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
                         tempLeases.emplace_back(tempBuffers,
                                                 local_comm_rank,
                                                 nextField.bricks[b].location,
-                                                nextField.bricks[b].count_elems() * elem_size);
+                                                nextField.bricks[b].layout.logical_count()
+                                                    * elem_size);
                         tempBufs[b] = BufferPtr::temp(tempLeases.back().data());
                     }
                     else
@@ -2862,7 +2855,7 @@ bool rocfft_plan_t::BuildOptMultiDevicePlan()
             for(auto& b : transposedField.bricks)
             {
                 transposeOutputTemp.emplace_back(
-                    tempBuffers, local_comm_rank, b.location, b.count_elems() * elem_size);
+                    tempBuffers, local_comm_rank, b.location, b.layout.logical_count() * elem_size);
                 transposeOutputBufs.emplace_back(
                     BufferPtr::temp(transposeOutputTemp.back().data()));
             }
@@ -3287,18 +3280,14 @@ void rocfft_plan_t::ValidateFields() const
         // make sure all bricks have enough dimensions (FFT + batch dimensions)
         for(const auto& b : field.bricks)
         {
-            if(b.lower.size() != lengths.size() + 1 || b.upper.size() != lengths.size() + 1
-               || b.stride.size() != lengths.size() + 1)
+            if(b.layout.get_len_rank() != lengths.size() || b.layout.get_batch_rank() != 1)
                 throw std::runtime_error(std::string(type)
                                          + " brick has wrong number of dimensions, expected "
                                          + std::to_string(lengths.size() + 1));
         }
 
         // construct a brick that covers the whole field
-        rocfft_brick_t whole_field;
-        whole_field.lower.resize(lengths.size() + 1);
-        whole_field.upper = lengths;
-        whole_field.upper.push_back(batch);
+        const io_data_layout_t full_data_layout(lengths, batch);
 
         // ensure no bricks in the field overlap - check each brick
         // against each other brick
@@ -3306,38 +3295,40 @@ void rocfft_plan_t::ValidateFields() const
         {
             for(auto brickJ = brickI + 1; brickJ != field.bricks.end(); ++brickJ)
             {
-                if(!brickI->intersect(*brickJ).empty())
+                if(brickI->layout.overlaps(brickJ->layout))
                 {
                     throw std::runtime_error(std::string(type) + " brick " + brickI->str()
                                              + " overlaps with brick " + brickJ->str());
                 }
             }
-
             // ensure each brick is within the field
-            if(!brickI->equal_coords(brickI->intersect(whole_field)))
+            const auto contiguous_portion_in_full_io
+                = io_data_layout_t::make_contiguous_intersection_of(brickI->layout,
+                                                                    full_data_layout);
+            const auto contiguous_brick_layout
+                = io_data_layout_t::make_contiguous_intersection_of(brickI->layout, brickI->layout);
+            if(contiguous_brick_layout != contiguous_portion_in_full_io)
                 throw std::runtime_error(std::string(type) + " brick " + brickI->str()
                                          + " is not within field");
         }
 
-        // check that the bricks cover the whole index space
-        const size_t whole_field_elems = whole_field.count_elems();
-
-        // add up total number of elements in all bricks,
+        // check that the bricks cover the whole index space:
+        // add up total number of (logical) elements in all bricks,
         // should be the same since we know there are no
         // overlaps
-        size_t total_brick_elems = 0;
+        size_t total_brick_logical_count = 0;
         for(const auto& b : field.bricks)
-            total_brick_elems += b.count_elems();
-        if(whole_field_elems != total_brick_elems)
-            throw std::runtime_error(std::string(type) + " field has "
-                                     + std::to_string(whole_field_elems) + " elems but bricks have "
-                                     + std::to_string(total_brick_elems) + " elems");
+            total_brick_logical_count += b.layout.logical_count();
+        if(full_data_layout.logical_count() != total_brick_logical_count)
+            throw std::runtime_error(
+                std::string(type) + " field has " + std::to_string(full_data_layout.logical_count())
+                + " elems but bricks have " + std::to_string(total_brick_logical_count) + " elems");
     };
 
     if(!desc.inFields.empty())
-        validateField("input", lengths, batch, desc.inFields.front());
+        validateField("input", lengths(io_data_label::IN), batch(), desc.inFields.front());
     if(!desc.outFields.empty())
-        validateField("output", outputLengths, batch, desc.outFields.front());
+        validateField("output", lengths(io_data_label::OUT), batch(), desc.outFields.front());
 
     // multi-process transforms must use fields for both input and output
     if(desc.comm_type != rocfft_comm_none && (desc.inFields.empty() || desc.outFields.empty()))
@@ -3660,8 +3651,8 @@ try
 
     const auto lengths = plan->transformType == rocfft_transform_type_complex_forward
                                  || plan->transformType == rocfft_transform_type_real_forward
-                             ? plan->input_lengths()
-                             : plan->output_lengths();
+                             ? plan->lengths(io_data_label::IN)
+                             : plan->lengths(io_data_label::OUT);
     rocfft_cout << "lengths: " << lengths[0];
     for(auto len : lengths)
         rocfft_cout << ", " << len;

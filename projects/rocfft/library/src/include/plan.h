@@ -213,7 +213,7 @@ struct rocfft_plan_description_t
         {
             fieldPtrs += std::count_if(
                 f.bricks.begin(), f.bricks.end(), [comm_rank](const rocfft_brick_t& b) {
-                    return b.get_location().comm_rank == comm_rank;
+                    return b.location.comm_rank == comm_rank;
                 });
         }
         return fieldPtrs;

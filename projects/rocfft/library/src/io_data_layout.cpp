@@ -20,6 +20,7 @@
 
 #include "io_data_layout.h"
 #include "../../shared/arithmetic.h"
+#include "../../shared/ptrdiff.h"
 
 #include <algorithm>
 #include <functional>
@@ -59,16 +60,22 @@ io_data_layout_t::io_data_layout_t(const size_t* lower,
 }
 
 io_data_layout_t::io_data_layout_t(const std::vector<size_t>& lengths,
-                                   size_t                     batch,
+                                   const std::vector<size_t>& batches,
                                    bool                       real_case_with_padding)
 {
     const std::vector<size_t> empty_for_default_strides_and_dist = {};
-    ;
     reset(lengths,
           empty_for_default_strides_and_dist,
-          {batch},
+          batches,
           empty_for_default_strides_and_dist,
           real_case_with_padding);
+}
+
+io_data_layout_t::io_data_layout_t(const std::vector<size_t>& lengths,
+                                   size_t                     batch,
+                                   bool                       real_case_with_padding)
+    : io_data_layout_t(lengths, std::vector<size_t>(1, batch), real_case_with_padding)
+{
 }
 
 size_t io_data_layout_t::get_len_rank() const
@@ -132,32 +139,58 @@ std::vector<size_t> io_data_layout_t::strides_and_distances() const
     return ret;
 }
 
-//std::vector<size_t> io_data_layout_t::lengths() const
-//{
-// #ifdef DEBUG
-//     if(has_invalid_state())
-//         throw std::logic_error("Invalid object's state detected by " + std::string(ROCFFT_CURRENT_FUNCTION));
-// #endif
-//    std::vector<size_t> ret(len_rank);
-//    for(size_t dim = 0; dim < len_rank; dim++)
-//        ret[dim] = axes[dim].logical_length();
-//
-//    return ret;
-//}
-//std::vector<size_t> io_data_layout_t::strides() const
-//{
-//#ifdef DEBUG
-//    if(has_invalid_state())
-//        throw std::logic_error("Invalid object's state detected by " + std::string(ROCFFT_CURRENT_FUNCTION));
-//#endif
-//    if(has_invalid_state())
-//        throw std::logic_error("Invalid object's state detected by " + std::string(ROCFFT_CURRENT_FUNCTION));
-//    std::vector<size_t> ret(len_rank);
-//    for(size_t dim = 0; dim < len_rank; dim++)
-//        ret[dim] = axes[dim].stride;
-//
-//    return ret;
-//}
+std::vector<size_t> io_data_layout_t::contiguous_strides_and_distances() const
+{
+#ifdef DEBUG
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    if(is_contiguous())
+    {
+        // a layout may be "contiguous" even if out of order, e.g.,
+        // lower   : {0, 0}
+        // upper   : {a, b} (a > 1, b > 1)
+        // strides : {b, 1}
+        return strides_and_distances();
+    }
+    std::vector<size_t> ret(get_full_rank(), 1);
+    for(size_t dim = 1; dim < ret.size(); dim++)
+        ret[dim] = ret[dim - 1] * axes[dim - 1].logical_length();
+
+    return ret;
+}
+
+std::vector<size_t> io_data_layout_t::lengths() const
+{
+#ifdef DEBUG
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    std::vector<size_t> ret(len_rank);
+    for(size_t dim = 0; dim < len_rank; dim++)
+        ret[dim] = axes[dim].logical_length();
+
+    return ret;
+}
+
+std::vector<size_t> io_data_layout_t::strides() const
+{
+#ifdef DEBUG
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+    std::vector<size_t> ret(len_rank);
+    for(size_t dim = 0; dim < len_rank; dim++)
+        ret[dim] = axes[dim].stride;
+
+    return ret;
+}
 
 std::vector<size_t> io_data_layout_t::batches() const
 {
@@ -186,6 +219,32 @@ std::vector<size_t> io_data_layout_t::distances() const
         ret[dim - len_rank] = axes[dim].stride;
 
     return ret;
+}
+
+size_t io_data_layout_t::batch() const
+{
+#ifdef DEBUG
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    if(batch_rank != 1)
+        throw std::logic_error(std::string(ROCFFT_CURRENT_FUNCTION)
+                               + " is restricted to data layouts with one batch dimension.");
+    return axes[len_rank].logical_length();
+}
+
+size_t io_data_layout_t::distance() const
+{
+#ifdef DEBUG
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    if(batch_rank != 1)
+        throw std::logic_error(std::string(ROCFFT_CURRENT_FUNCTION)
+                               + " is restricted to data layouts with one batch dimension.");
+    return axes[len_rank].stride;
 }
 
 std::vector<size_t> io_data_layout_t::upper() const
@@ -230,6 +289,67 @@ size_t io_data_layout_t::logical_count() const
     return product(len_and_batches.begin(), len_and_batches.end());
 }
 
+size_t io_data_layout_t::full_count() const
+{
+#ifdef DEBUG
+    if(has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+
+    return compute_ptrdiff(lengths_and_batches(), strides_and_distances());
+}
+
+bool io_data_layout_t::overlaps(const io_data_layout_t& other) const
+{
+#ifdef DEBUG
+    if(has_invalid_state() || other.has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    if(len_rank != other.len_rank || batch_rank != other.batch_rank)
+        throw std::invalid_argument("Inconsistent ranks between *this and other for "
+                                    + std::string(ROCFFT_CURRENT_FUNCTION));
+    // check for non-empty intersection of logical range for all dimensions
+    bool ret = get_full_rank() > 0;
+    for(size_t dim = 0; ret && dim < get_full_rank(); dim++)
+    {
+        ret &= std::max(axes[dim].lower, other.axes[dim].lower)
+               < std::min(axes[dim].upper, other.axes[dim].upper);
+    }
+    return ret;
+}
+
+io_data_layout_t io_data_layout_t::make_contiguous_intersection_of(const io_data_layout_t& first,
+                                                                   const io_data_layout_t& second)
+{
+#ifdef DEBUG
+    if(first.has_invalid_state() || second.has_invalid_state())
+        throw std::logic_error("Invalid object's state detected by "
+                               + std::string(ROCFFT_CURRENT_FUNCTION));
+#endif
+    if(first.len_rank != second.len_rank || first.batch_rank != second.batch_rank)
+        throw std::invalid_argument("Inconsistent ranks between first and second arguments of "
+                                    + std::string(ROCFFT_CURRENT_FUNCTION));
+    if(!first.overlaps(second))
+        throw std::invalid_argument(std::string(ROCFFT_CURRENT_FUNCTION)
+                                    + " requires the two layout arguments to intersect");
+    io_data_layout_t ret;
+    ret.len_rank   = first.len_rank;
+    ret.batch_rank = first.batch_rank;
+    ret.axes.resize(ret.len_rank + ret.batch_rank);
+    for(size_t dim = 0; dim < ret.axes.size(); dim++)
+    {
+        ret.axes[dim].lower = std::max(first.axes[dim].lower, second.axes[dim].lower);
+        ret.axes[dim].upper = std::min(first.axes[dim].upper, second.axes[dim].upper);
+        if(dim == 0)
+            ret.axes[dim].stride = 1;
+        else
+            ret.axes[dim].stride = ret.axes[dim - 1].stride * ret.axes[dim - 1].logical_length();
+    }
+    return ret;
+}
+
 bool io_data_layout_t::contains_logical_range_of(const io_data_layout_t& other) const
 {
 #ifdef DEBUG
@@ -239,8 +359,8 @@ bool io_data_layout_t::contains_logical_range_of(const io_data_layout_t& other) 
 #endif
 
     if(len_rank != other.len_rank || batch_rank != other.batch_rank)
-        throw std::invalid_argument("Inconsistent ranks betweem *this and other for "
-                                    "io_data_layout_t::contains_logical_range_of");
+        throw std::invalid_argument("Inconsistent ranks between *this and other for "
+                                    + std::string(ROCFFT_CURRENT_FUNCTION));
     bool ret = true;
     for(size_t dim = 0; ret && dim < axes.size(); dim++)
         ret &= axes[dim].contains_logical_range_of(other.axes[dim]);
@@ -277,8 +397,9 @@ size_t io_data_layout_t::offset_in(const io_data_layout_t& other) const
 
     if(!other.contains_logical_range_of(*this))
     {
-        throw std::invalid_argument("io_data_layout_t::offset_in requires this object to be "
-                                    "logically contained in the passed layout.");
+        throw std::invalid_argument(
+            std::string(ROCFFT_CURRENT_FUNCTION)
+            + " requires this object to be logically contained in the passed layout.");
     }
     return std::inner_product(other.axes.begin(),
                               other.axes.end(),
@@ -299,8 +420,8 @@ bool io_data_layout_t::is_continuous_in(const io_data_layout_t& other) const
 #endif
 
     if(len_rank != other.len_rank || batch_rank != other.batch_rank)
-        throw std::invalid_argument(
-            "Inconsistent ranks betweem *this and other for io_data_layout_t::is_continuous_in");
+        throw std::invalid_argument("Inconsistent ranks between *this and other for "
+                                    + std::string(ROCFFT_CURRENT_FUNCTION));
 
     bool ret = true;
     for(size_t dim = 0; ret && dim < axes.size(); dim++)
@@ -365,14 +486,16 @@ void io_data_layout_t::reset(const std::vector<size_t>& lengths,
        || std::any_of(lengths.begin(), lengths.end(), [](const auto& len) { return len == 0; })
        || batches.empty()
        || std::any_of(batches.begin(), batches.end(), [](const auto& batch) { return batch == 0; }))
-        throw std::invalid_argument(
-            "io_data_layout_t::reset requires non-empty lengths and batches");
+        throw std::invalid_argument(std::string(ROCFFT_CURRENT_FUNCTION)
+                                    + " requires non-empty lengths and batches");
     if(!strides.empty() && strides.size() != lengths.size())
-        throw std::invalid_argument("io_data_layout_t::reset requires strides to be of the same "
-                                    "size as lengths if not empty.");
+        throw std::invalid_argument(
+            std::string(ROCFFT_CURRENT_FUNCTION)
+            + " requires strides to be of the same size as lengths if not empty.");
     if(!distances.empty() && distances.size() != batches.size())
-        throw std::invalid_argument("io_data_layout_t::reset requires distances to be of the same "
-                                    "size as batches if not empty.");
+        throw std::invalid_argument(
+            std::string(ROCFFT_CURRENT_FUNCTION)
+            + " requires distances to be of the same size as batches if not empty.");
     clear();
     len_rank   = lengths.size();
     batch_rank = batches.size();
@@ -381,11 +504,11 @@ void io_data_layout_t::reset(const std::vector<size_t>& lengths,
     {
         axes[dim].lower = 0;
         axes[dim].upper = dim < len_rank ? lengths[dim] : batches[dim - len_rank];
-        const bool set_default_layout_stride
+        const bool set_default_axis_stride
             = (dim < len_rank && strides.empty()) || (dim >= len_rank && batches.empty());
         if(dim == 0)
         {
-            if(set_default_layout_stride)
+            if(set_default_axis_stride)
                 axes[dim].stride = 1;
             else
             {
@@ -393,11 +516,11 @@ void io_data_layout_t::reset(const std::vector<size_t>& lengths,
                 axes[dim].stride = strides[dim];
             }
         }
-        else if(real_case_with_padding && dim == 1 && set_default_layout_stride)
+        else if(real_case_with_padding && dim == 1 && set_default_axis_stride)
             axes[dim].stride = 2 * (lengths[dim - 1] / 2 + 1) * axes[dim - 1].stride;
         else
         {
-            if(set_default_layout_stride)
+            if(set_default_axis_stride)
                 axes[dim].stride = axes[dim - 1].stride * lengths[dim - 1];
             else if(dim < len_rank)
                 axes[dim].stride = strides[dim];
@@ -428,16 +551,4 @@ void io_data_layout_t::remove_unit_lengths(const size_t& start_dim)
             dim++;
         }
     }
-}
-
-bool io_data_layout_t::is_default(bool real_case_with_padding) const
-{
-#ifdef DEBUG
-    if(has_invalid_state())
-        throw std::logic_error("Invalid object's state detected by "
-                               + std::string(ROCFFT_CURRENT_FUNCTION));
-#endif
-    // build the contiguous equivalent and compare
-    const io_data_layout_t default_layout(lengths(), batches(), real_case_with_padding);
-    return *this == default_layout;
 }

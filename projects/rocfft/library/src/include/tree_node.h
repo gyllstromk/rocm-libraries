@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "../../../shared/device_properties.h"
@@ -40,6 +41,7 @@
 #include "enum_printer.h"
 #include "function_map_key.h"
 #include "function_pool.h"
+#include "io_data_layout.h"
 #include "kargs.h"
 #include "load_store_ops.h"
 #include "logging.h"
@@ -176,6 +178,8 @@ class function_pool;
 // The mininal tree node data needed to decide the scheme
 struct NodeMetaData
 {
+    //io_data_layout_t        input_layout;
+    //io_data_layout_t        output_layout;
     size_t                  batch     = 1;
     size_t                  dimension = 1;
     std::vector<size_t>     length;
@@ -287,6 +291,9 @@ protected:
 public:
     // node type: internal node or leaf node, or un-defined (un-init)
     NodeType nodeType = NT_UNDEFINED;
+
+    io_data_layout_t input_layout;
+    io_data_layout_t output_layout;
 
     // Batch size
     size_t batch = 1;
@@ -816,15 +823,6 @@ struct rocfft_location_t
     {
     }
 
-    // return a location for the current device on comm rank 0
-    static rocfft_location_t rank0_current_device()
-    {
-        rocfft_location_t id;
-        if(hipGetDevice(&id.device) != hipSuccess)
-            throw std::runtime_error("hipGetDevice failed");
-        return id;
-    }
-
     // allow locations to be sorted
     bool operator<(const rocfft_location_t& other) const
     {
@@ -836,6 +834,15 @@ struct rocfft_location_t
     bool operator==(const rocfft_location_t& other) const
     {
         return comm_rank == other.comm_rank && device == other.device;
+    }
+
+    std::string str() const
+    {
+        std::string ret = "comm rank ";
+        ret += std::to_string(comm_rank);
+        ret += " device ";
+        ret += std::to_string(device);
+        return ret;
     }
 
     int comm_rank = 0;

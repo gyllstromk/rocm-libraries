@@ -50,6 +50,10 @@ struct io_data_layout_t
                      size_t        _batch_rank);
 
     io_data_layout_t(const std::vector<size_t>& lengths,
+                     const std::vector<size_t>& batches,
+                     bool                       real_case_with_padding = false);
+
+    io_data_layout_t(const std::vector<size_t>& lengths,
                      size_t                     batch,
                      bool                       real_case_with_padding = false);
 
@@ -73,12 +77,16 @@ struct io_data_layout_t
 
     std::vector<size_t> lengths_and_batches() const;
     std::vector<size_t> strides_and_distances() const;
+    std::vector<size_t> contiguous_strides_and_distances() const;
     std::vector<size_t> upper() const;
     std::vector<size_t> lower() const;
-    // std::vector<size_t> lengths() const;
-    // std::vector<size_t> strides() const;
+    std::vector<size_t> lengths() const;
+    std::vector<size_t> strides() const;
     std::vector<size_t> batches() const;
     std::vector<size_t> distances() const;
+    // member functions that would throw if invoked by objects with batch_rank > 1:
+    size_t batch() const;
+    size_t distance() const;
 
     bool contains_logical_range_of(const io_data_layout_t& other) const;
 
@@ -111,6 +119,14 @@ struct io_data_layout_t
     std::string str() const;
 
     size_t logical_count() const;
+    size_t full_count() const;
+
+    bool overlaps(const io_data_layout_t& other) const;
+
+    bool is_contiguous() const
+    {
+        return full_count() == logical_count();
+    }
 
     // layout comparison
     inline bool operator==(const io_data_layout_t& other) const
@@ -118,7 +134,8 @@ struct io_data_layout_t
         return len_rank == other.len_rank && batch_rank == other.batch_rank && axes == other.axes;
     }
 
-    bool is_default(bool real_case_with_padding = false) const;
+    static io_data_layout_t make_contiguous_intersection_of(const io_data_layout_t& first,
+                                                            const io_data_layout_t& second);
 
 private:
     struct axis_t
@@ -184,20 +201,22 @@ private:
 
     void remove_unit_lengths(const size_t& start_dim);
 
-    // rocfft_plan_description_t objects need access to private members
+    // rocfft_plan_description_t and TreeNode objects need access to private members
     friend struct rocfft_plan_description_t;
+    friend class TreeNode;
     // The following functions need access to private members
-    friend rocfft_status rocfft_plan_description_set_data_layout(rocfft_plan_description,
-                                                                 const rocfft_array_type,
-                                                                 const rocfft_array_type,
-                                                                 const size_t*,
-                                                                 const size_t*,
-                                                                 const size_t,
-                                                                 const size_t*,
-                                                                 const size_t,
-                                                                 const size_t,
-                                                                 const size_t*,
-                                                                 const size_t);
+    friend rocfft_status    rocfft_plan_description_set_data_layout(rocfft_plan_description,
+                                                                    const rocfft_array_type,
+                                                                    const rocfft_array_type,
+                                                                    const size_t*,
+                                                                    const size_t*,
+                                                                    const size_t,
+                                                                    const size_t*,
+                                                                    const size_t,
+                                                                    const size_t,
+                                                                    const size_t*,
+                                                                    const size_t);
+    friend io_data_layout_t contiguous_copy_of(const io_data_layout_t&);
 };
 
 #endif // IO_DATA_LAYOUT_H
