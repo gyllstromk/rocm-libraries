@@ -126,10 +126,17 @@ struct rocfft_brick_t
     rocfft_brick_t(const size_t*            field_lower,
                    const size_t*            field_upper,
                    const size_t*            brick_stride,
-                   size_t                   len_rank,
-                   size_t                   batch_rank,
+                   size_t                   brick_rank,
                    const rocfft_location_t& location)
-        : layout(field_lower, field_upper, brick_stride, len_rank, batch_rank)
+        : layout(field_lower, field_upper, brick_stride, brick_rank)
+        , location(location)
+    {
+    }
+    rocfft_brick_t(const std::vector<size_t>& field_lower,
+                   const std::vector<size_t>& field_upper,
+                   const std::vector<size_t>& brick_stride,
+                   const rocfft_location_t&   location)
+        : layout(field_lower, field_upper, brick_stride)
         , location(location)
     {
     }
@@ -190,14 +197,6 @@ struct rocfft_plan_description_t
                        const size_t            len_rank,
                        const size_t            number_of_transforms);
 
-    // Users can provide lengths+strides in any order, but we'll
-    // construct the most sensible plans if they're in row-major order.
-    // Sort the FFT dimensions.
-    //
-    // This should be done when the plan parameters are known, but
-    // before we start creating any child nodes from the root plan.
-    void sort_io_layouts(bool exclude_inner_most_dim);
-
     // Count the number of pointers required for either input or output
     // - planar data requires two pointers, real + complex require one.
     // But if fields are declared then the number of pointers is the
@@ -238,11 +237,17 @@ struct rocfft_plan_t
 
     rocfft_plan_t() = default;
 
-    size_t              rank() const;
-    std::vector<size_t> lengths(io_data_label io) const;
-    std::vector<size_t> strides(io_data_label io) const;
+    size_t rank() const;
+
+    template <io_data_label io>
+    const io_data_layout_t& io_layout() const;
+    template <io_data_label io>
+    std::vector<size_t> lengths() const;
+    template <io_data_label io>
+    std::vector<size_t> strides() const;
     size_t              batch() const;
-    size_t              distance(io_data_label io) const;
+    template <io_data_label io>
+    size_t distance() const;
 
     // Add a multi-plan item for execution.  Returns the index of the
     // new item in the overall multi-GPU plan.  Also provide a

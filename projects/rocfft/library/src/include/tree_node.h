@@ -178,8 +178,6 @@ class function_pool;
 // The mininal tree node data needed to decide the scheme
 struct NodeMetaData
 {
-    //io_data_layout_t        input_layout;
-    //io_data_layout_t        output_layout;
     size_t                  batch     = 1;
     size_t                  dimension = 1;
     std::vector<size_t>     length;
@@ -292,9 +290,6 @@ public:
     // node type: internal node or leaf node, or un-defined (un-init)
     NodeType nodeType = NT_UNDEFINED;
 
-    io_data_layout_t input_layout;
-    io_data_layout_t output_layout;
-
     // Batch size
     size_t batch = 1;
 
@@ -322,6 +317,19 @@ public:
 
     // Distance between consecutive batch members:
     size_t iDist = 0, oDist = 0;
+
+    // TODO: `batch`, `dimension`, `length`, `outputLength` `inStride`,
+    // `outStride`, `iDist`, and `oDist` could (and should) be replaced
+    // by two io_data_layout_t member objects instead.
+    template <io_data_label io>
+    inline io_data_layout_t io_layout() const
+    {
+        static_assert(io == io_data_label::IN || io == io_data_label::OUT);
+        if constexpr(io == io_data_label::IN)
+            return io_data_layout_t(length, inStride, batch, iDist);
+        else
+            return io_data_layout_t(outputLength, outStride, batch, oDist);
+    };
 
     // Distance between consecutive batch members in fused Bluestein nodes
     size_t iDistBlue = 0, oDistBlue = 0;

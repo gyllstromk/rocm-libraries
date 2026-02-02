@@ -43,11 +43,25 @@ struct io_data_layout_t
     io_data_layout_t(io_data_layout_t&&)                 = default;
     io_data_layout_t& operator=(io_data_layout_t&&) = default;
 
+    io_data_layout_t(const std::vector<size_t>& lower,
+                     const std::vector<size_t>& upper,
+                     const std::vector<size_t>& strides,
+                     size_t                     _batch_rank = 1);
+
     io_data_layout_t(const size_t* lower,
                      const size_t* upper,
                      const size_t* strides,
-                     size_t        _len_rank,
-                     size_t        _batch_rank);
+                     size_t        dim_count);
+
+    io_data_layout_t(const std::vector<size_t>& lengths,
+                     const std::vector<size_t>& strides,
+                     const std::vector<size_t>& batches,
+                     const std::vector<size_t>& distances);
+
+    io_data_layout_t(const std::vector<size_t>& lengths,
+                     const std::vector<size_t>& strides,
+                     size_t                     batch,
+                     size_t                     distance);
 
     io_data_layout_t(const std::vector<size_t>& lengths,
                      const std::vector<size_t>& batches,
@@ -56,20 +70,6 @@ struct io_data_layout_t
     io_data_layout_t(const std::vector<size_t>& lengths,
                      size_t                     batch,
                      bool                       real_case_with_padding = false);
-
-    /**
-     * @brief Construct the (undistributed) I/O data layout considered by a
-     * plan.
-     * 
-     * @param[in] plan pointer to an initialized and validated `rocfft_plan_t`
-     * object. An exception is thrown if the plan's I/O data of interest is
-     * distributed, i.e., if the plan's I/O of interet is divided across more
-     * than one brick.
-     * @param[in] io indicates if the input (`io_data_label::IN`) or output
-     * (`io_data_label::OUT`) data layout is to be constructed. No other
-     * value is accepted.
-     */
-    io_data_layout_t(const rocfft_plan_t* plan, io_data_label io);
 
     size_t get_len_rank() const;
     size_t get_batch_rank() const;
@@ -89,8 +89,6 @@ struct io_data_layout_t
     size_t distance() const;
 
     bool contains_logical_range_of(const io_data_layout_t& other) const;
-
-    size_t slowest_varying_dimension() const;
 
     /**
      * @brief compute the offset of this layout's first element in another
@@ -119,23 +117,30 @@ struct io_data_layout_t
     std::string str() const;
 
     size_t logical_count() const;
-    size_t full_count() const;
+    size_t elem_count_in_buffer() const;
 
     bool overlaps(const io_data_layout_t& other) const;
 
-    bool is_contiguous() const
+    inline bool is_contiguous() const
     {
-        return full_count() == logical_count();
+        return elem_count_in_buffer() == logical_count();
     }
 
     // layout comparison
     inline bool operator==(const io_data_layout_t& other) const
     {
-        return len_rank == other.len_rank && batch_rank == other.batch_rank && axes == other.axes;
+        return len_axes == other.len_axes && batch_axes == other.batch_axes;
     }
+
+    bool is_logically_equal_to(const io_data_layout_t& other,
+                               bool                    exclude_inner_most_dim = false) const;
 
     static io_data_layout_t make_contiguous_intersection_of(const io_data_layout_t& first,
                                                             const io_data_layout_t& second);
+
+    static void sort_lengths_by_increasing_strides(io_data_layout_t& first,
+                                                   io_data_layout_t& second,
+                                                   bool exclude_inner_most_dim = false);
 
 private:
     struct axis_t
@@ -144,26 +149,29 @@ private:
         size_t upper;
         size_t stride;
 
+        inline bool is_logically_equal_to(const axis_t& other) const
+        {
+            return lower == other.lower && upper == other.upper;
+        }
+        inline size_t logical_range() const
+        {
+            return upper - lower;
+        }
         inline bool operator==(const axis_t& other) const
         {
-            // stride is irrelevant when comparing two layout's axes of unit length
-            return lower == other.lower && upper == other.upper
-                   && (upper == lower + 1 || stride == other.stride);
+            // stride is irrelevant when comparing two layout's axes of unit logical range
+            return is_logically_equal_to(other) && (logical_range() == 1 || stride == other.stride);
         }
         // stride-based comparison for non-trivial axes
-        // axes of unit logical length are irrelevant and never considered
+        // axes of unit logical range are irrelevant and never considered
         // "smaller" than another non-trivial axis (for sorting purposes)
         inline bool operator<(const axis_t& other) const
         {
-            if(logical_length() == 1)
+            if(logical_range() == 1)
                 return false;
-            if(other.logical_length() == 1)
+            if(other.logical_range() == 1)
                 return true;
             return stride < other.stride;
-        }
-        inline size_t logical_length() const
-        {
-            return upper - lower;
         }
         inline bool contains_logical_range_of(const axis_t& other) const
         {
@@ -175,21 +183,19 @@ private:
         }
     };
 
-    inline bool has_invalid_state() const
-    {
-        return len_rank < 1 || batch_rank < 1 || axes.size() != len_rank + batch_rank;
-    }
+    size_t slowest_varying_axis() const;
+
+    const axis_t& operator[](size_t axis_idx) const;
+    axis_t&       operator[](size_t axis_idx);
+
+#ifdef DEBUG
+    void throw_if_empty(const std::string& calling_func) const;
+#endif
 
     // Prevent ill-defined io_data_layout_t objects by privatizing
     // members, default constructor, and non-const member function.
-
-    // number of length dimensions
-    size_t len_rank;
-    // number of batch dimensions
-    size_t batch_rank;
-    // all data layout axes; `len_rank` length dimensions
-    // first, `batch_rank` batch dimensions next.
-    std::vector<axis_t> axes;
+    std::vector<axis_t> len_axes;
+    std::vector<axis_t> batch_axes;
 
     io_data_layout_t() = default;
     void clear();
@@ -199,24 +205,24 @@ private:
                const std::vector<size_t>& distances,
                bool                       real_case_with_padding);
 
-    void remove_unit_lengths(const size_t& start_dim);
+    void remove_unit_range_axes(bool exclude_inner_most_dim);
 
-    // rocfft_plan_description_t and TreeNode objects need access to private members
+    // Friends that need access to private members and/or default constructor:
+    // Descriptions must be created before even knowing the lengths/ranges
     friend struct rocfft_plan_description_t;
-    friend class TreeNode;
-    // The following functions need access to private members
-    friend rocfft_status    rocfft_plan_description_set_data_layout(rocfft_plan_description,
-                                                                    const rocfft_array_type,
-                                                                    const rocfft_array_type,
-                                                                    const size_t*,
-                                                                    const size_t*,
-                                                                    const size_t,
-                                                                    const size_t*,
-                                                                    const size_t,
-                                                                    const size_t,
-                                                                    const size_t*,
-                                                                    const size_t);
-    friend io_data_layout_t contiguous_copy_of(const io_data_layout_t&);
+    // Strides/distances are set by users via the descriptions before even
+    // knowing the lengths/ranges (set at plan creation)
+    friend rocfft_status rocfft_plan_description_set_data_layout(rocfft_plan_description,
+                                                                 const rocfft_array_type,
+                                                                 const rocfft_array_type,
+                                                                 const size_t*,
+                                                                 const size_t*,
+                                                                 const size_t,
+                                                                 const size_t*,
+                                                                 const size_t,
+                                                                 const size_t,
+                                                                 const size_t*,
+                                                                 const size_t);
 };
 
 #endif // IO_DATA_LAYOUT_H
