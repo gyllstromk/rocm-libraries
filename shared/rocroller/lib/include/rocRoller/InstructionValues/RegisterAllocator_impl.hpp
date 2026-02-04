@@ -359,6 +359,13 @@ namespace rocRoller
                 rv.insert(rv.end(), indices.begin(), indices.end());
             };
 
+            // Check if a register is free (not in m_registers and not already planned in rv)
+            auto isEffectivelyFree = [this, &rv](int idx) {
+                if(!isFree(idx))
+                    return false;
+                return std::find(rv.begin(), rv.end(), idx) == rv.end();
+            };
+
             int remainingCount = count;
 
             while(remainingCount > 0)
@@ -385,7 +392,7 @@ namespace rocRoller
                         continue;
 
                     // Check start: no gap if hole starts at 0 or right after a used register
-                    bool startAligned = (it->idx == 0) || !isFree(it->idx - 1);
+                    bool startAligned = (it->idx == 0) || !isEffectivelyFree(it->idx - 1);
                     if(startAligned)
                     {
                         allocateChunk(it->idx, width);
@@ -405,7 +412,7 @@ namespace rocRoller
                     }
                 }
 
-                // 3. Allocate at start of a candidate (may create alignment gap)
+                // 3. Allocate at start of a candidate (creates alignment gap)
                 for(auto it = candidates.begin(); !found && it != candidates.end(); ++it)
                 {
                     if(candidates.isEndCandidate(it) || it->blockSize < width)
