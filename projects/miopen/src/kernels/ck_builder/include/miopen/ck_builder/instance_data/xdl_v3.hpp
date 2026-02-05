@@ -116,18 +116,21 @@ struct XdlV3Instance
 // Constexpr function to create XdlV3Instance from old
 // DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle_V3 template parameters. Parameters are in the same
 // order as the template parameters, with V3-specific additions.
-constexpr XdlV3Instance make_xdl_v3_instance_from_old_params(
+template<std::size_t NumDTensor>
+constexpr XdlV3Instance DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle_V3(
     // 1. NDimSpatial
     std::size_t spatial_dim,
     // 2-5. Layouts
     ckb::TensorLayout input_layout,
     ckb::TensorLayout weight_layout,
+    const std::array<ckb::TensorLayout, NumDTensor>& ds_layouts,
     ckb::TensorLayout output_layout,
     // 6-11. Data types
     ckb::DataType input_data_type,
     ckb::DataType weight_data_type,
     ckb::DataType acc_data_type,
     ckb::DataType cshuffle_data_type,
+    const std::array<ckb::DataType, NumDTensor>& ds_data_types,
     ckb::DataType output_data_type,
     // 12-14. Elementwise operations (not stored in XdlSignature/XdlAlgorithm currently)
     // 15-16. Specializations
