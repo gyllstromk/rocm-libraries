@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 
 add_library(ck_builder STATIC
+    static_tests/grouped_conv_2d_fwd_xdl_f32.cpp
+    static_tests/grouped_conv_2d_fwd_xdl_v3_f32.cpp
     static_tests/grouped_conv_2d_fwd_xdl_large_tensor_f32.cpp
     static_tests/grouped_conv_2d_fwd_wmma_f32.cpp
     static_tests/grouped_conv_2d_fwd_dl_f32.cpp
