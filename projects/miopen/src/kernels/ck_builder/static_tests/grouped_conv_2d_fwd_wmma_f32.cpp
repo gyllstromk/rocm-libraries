@@ -42,69 +42,72 @@ namespace instance {
 constexpr auto grouped_conv_2d_fwd_wmma_f16_instance_1 =
     DeviceGroupedConvFwdMultipleD_Wmma_CShuffle<0>(
         // Spatial dimension and layouts
-        2,                                  // spatial_dim (2D convolution)
-        ckb::TensorLayout::GNHWC,          // input_layout
-        ckb::TensorLayout::GKYXC,          // weight_layout
-        std::array<ckb::TensorLayout, 0>{}, // ds_layouts (no D tensors)
-        ckb::TensorLayout::GNHWK,          // output_layout
+        2,                        // spatial_dim (2D convolution)
+        ckb::TensorLayout::GNHWC, // input_layout
+        ckb::TensorLayout::GKYXC, // weight_layout
+        {},                       // ds_layouts (no D tensors)
+        ckb::TensorLayout::GNHWK, // output_layout
 
         // Data types (F16 input/output with F32 accumulation)
-        ckb::DataType::FP16,               // input_data_type
-        ckb::DataType::FP16,               // weight_data_type
-        ckb::DataType::FP32,               // acc_data_type
-        ckb::DataType::FP16,               // cshuffle_data_type
-        std::array<ckb::DataType, 0>{},    // ds_data_types (no D tensors)
-        ckb::DataType::FP16,               // output_data_type
+        ckb::DataType::FP16, // input_data_type
+        ckb::DataType::FP16, // weight_data_type
+        ckb::DataType::FP32, // acc_data_type
+        ckb::DataType::FP16, // cshuffle_data_type
+        {},                  // ds_data_types (no D tensors)
+        ckb::DataType::FP16, // output_data_type
 
         // Specializations
-        ckb::ConvSpecialization::DEFAULT,  // conv_fwd_specialization
+        ckb::ConvSpecialization::DEFAULT,    // conv_fwd_specialization
         ckb::GemmSpecialization::MNKPadding, // gemm_specialization
 
         // Prefetch and block dimensions
-        1,                                 // num_gemm_k_prefetch_stage
-        128,                               // block_size
-        64,                                // m_per_block
-        64,                                // n_per_block
-        32,                                // k_per_block
+        1,   // num_gemm_k_prefetch_stage
+        128, // block_size
+        64,  // m_per_block
+        64,  // n_per_block
+        32,  // k_per_block
 
         // WMMA parameters
-        8,                                 // k1
-        16,                                // m_per_wmma
-        16,                                // n_per_wmma
-        2,                                 // m_wmma_per_wave (MRepeat)
-        2,                                 // n_wmma_per_wave (NRepeat)
+        8,  // k1
+        16, // m_per_wmma
+        16, // n_per_wmma
+        2,  // m_wmma_per_wave (MRepeat)
+        2,  // n_wmma_per_wave (NRepeat)
 
         // A block transfer parameters
-        std::array<std::size_t, 3>{4, 32, 1},  // a_thread_cluster_lengths
-        std::array<std::size_t, 3>{1, 0, 2},   // a_thread_cluster_arrange_order
-        std::array<std::size_t, 3>{1, 0, 2},   // a_block_transfer_src_access_order
-        2,                                      // a_block_transfer_src_vector_dim
-        1,                                      // a_block_transfer_src_scalar_per_vector
-        8,                                      // a_block_transfer_dst_scalar_per_vector_k1
-        true,                                   // a_block_lds_extra_m
+        {4, 32, 1}, // a_thread_cluster_lengths
+        {1, 0, 2},  // a_thread_cluster_arrange_order
+        {1, 0, 2},  // a_block_transfer_src_access_order
+        2,          // a_block_transfer_src_vector_dim
+        1,          // a_block_transfer_src_scalar_per_vector
+        8,          // a_block_transfer_dst_scalar_per_vector_k1
+        true,       // a_block_lds_extra_m
 
         // B block transfer parameters
-        std::array<std::size_t, 3>{4, 32, 1},  // b_thread_cluster_lengths
-        std::array<std::size_t, 3>{1, 0, 2},   // b_thread_cluster_arrange_order
-        std::array<std::size_t, 3>{1, 0, 2},   // b_block_transfer_src_access_order
-        2,                                      // b_block_transfer_src_vector_dim
-        1,                                      // b_block_transfer_src_scalar_per_vector
-        8,                                      // b_block_transfer_dst_scalar_per_vector_k1
-        true,                                   // b_block_lds_extra_n
+        {4, 32, 1}, // b_thread_cluster_lengths
+        {1, 0, 2},  // b_thread_cluster_arrange_order
+        {1, 0, 2},  // b_block_transfer_src_access_order
+        2,          // b_block_transfer_src_vector_dim
+        1,          // b_block_transfer_src_scalar_per_vector
+        8,          // b_block_transfer_dst_scalar_per_vector_k1
+        true,       // b_block_lds_extra_n
 
         // C shuffle parameters
-        1,                                      // c_shuffle_m_xdl_per_wave_per_shuffle
-        1,                                      // c_shuffle_n_xdl_per_wave_per_shuffle
-        std::array<std::size_t, 4>{1, 32, 1, 4}, // c_thread_cluster_lengths
-        1,                                      // c_block_transfer_scalar_per_vector
+        1,             // c_shuffle_m_xdl_per_wave_per_shuffle
+        1,             // c_shuffle_n_xdl_per_wave_per_shuffle
+        {1, 32, 1, 4}, // c_thread_cluster_lengths
+        1,             // c_block_transfer_scalar_per_vector
 
         // Optional parameters
-        ckb::PipelineScheduler::DEFAULT,   // loop_scheduler
-        ckb::PipelineVersion::V1           // pipeline_version
+        ckb::PipelineScheduler::DEFAULT, // loop_scheduler
+        ckb::PipelineVersion::V1         // pipeline_version
     );
 
+static_assert(is_valid_kernel_instance<grouped_conv_2d_fwd_wmma_f16_instance_1>);
+
 // Verify the instance satisfies the concept
-static_assert(ckb::factory::FwdWmmaAlgorithm<decltype(grouped_conv_2d_fwd_wmma_f16_instance_1.algorithm)>);
+static_assert(
+    ckb::factory::FwdWmmaAlgorithm<decltype(grouped_conv_2d_fwd_wmma_f16_instance_1.algorithm)>);
 
 } // namespace instance
 } // namespace ck_builder

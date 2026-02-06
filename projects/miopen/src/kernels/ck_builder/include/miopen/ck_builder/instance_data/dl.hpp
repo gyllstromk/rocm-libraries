@@ -118,7 +118,7 @@ struct DlInstance
 
 // Constexpr function to create DlInstance from old DeviceGroupedConvFwdDlMultipleD_NHWC_KYXC_NHWK
 // template parameters Parameters are in the same order as the template parameters
-template<std::size_t NumDTensor>
+template <std::size_t NumDTensor>
 constexpr DlInstance DeviceGroupedConvFwdDlMultipleD_NHWC_KYXC_NHWK(
     // 1. NDimSpatial
     std::size_t spatial_dim,

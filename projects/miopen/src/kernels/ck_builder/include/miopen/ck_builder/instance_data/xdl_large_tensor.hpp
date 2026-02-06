@@ -118,7 +118,7 @@ struct XdlLargeTensorInstance
 // Constexpr function to create XdlLargeTensorInstance from old
 // DeviceGroupedConvFwdMultipleD_Xdl_CShuffle_Large_Tensor template parameters
 // Parameters are in the same order as the template parameters
-template<std::size_t NumDTensor>
+template <std::size_t NumDTensor>
 constexpr XdlLargeTensorInstance DeviceGroupedConvFwdMultipleD_Xdl_CShuffle_Large_Tensor(
     // 1. NDimSpatial
     std::size_t spatial_dim,

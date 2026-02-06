@@ -111,7 +111,7 @@ struct WmmaInstance
 
 // Constexpr function to create WmmaInstance from DeviceGroupedConvFwdMultipleD_Wmma_CShuffle
 // template parameters
-template<std::size_t NumDTensor>
+template <std::size_t NumDTensor>
 constexpr WmmaInstance DeviceGroupedConvFwdMultipleD_Wmma_CShuffle(
     // 1. NDimSpatial
     std::size_t spatial_dim,

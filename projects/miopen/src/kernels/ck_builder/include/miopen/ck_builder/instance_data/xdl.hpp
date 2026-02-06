@@ -133,7 +133,7 @@ struct XdlInstance
 
 // Constexpr function to create XdlInstance from old DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle
 // template parameters Parameters are in the same order as the template parameters
-template<std::size_t NumDTensor>
+template <std::size_t NumDTensor>
 constexpr XdlInstance DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle(
     // 1. NDimSpatial
     std::size_t spatial_dim,
