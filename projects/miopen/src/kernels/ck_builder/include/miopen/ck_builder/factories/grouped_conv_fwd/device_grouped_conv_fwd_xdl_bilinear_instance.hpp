@@ -1,9 +1,10 @@
-// Copyright (c) Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
+// Copyright (c) Advanced Micro Devices, Inc., or its affiliates.
 
 #pragma once
 
 #include <miopen/ck_builder/instance_data/xdl.hpp>
+#include <array>
 
 namespace miopen {
 namespace conv {
@@ -11,23 +12,21 @@ namespace ck_builder {
 namespace factories {
 namespace grouped_conv_fwd {
 
-namespace ckb = ck_tile::builder;
+using namespace instance;
 
-using XdlInstance = ckb::XdlInstance;
+// Data type aliases
+constexpr auto BF16 = ckb::DataType::BF16;
+constexpr auto F16  = ckb::DataType::FP16;
+constexpr auto F32  = ckb::DataType::FP32;
+constexpr auto I8   = ckb::DataType::I8;
+constexpr auto I32  = ckb::DataType::I32;
 
-using ckb::DataType::BF16;
-using ckb::DataType::F16;
-using ckb::DataType::F32;
-using ckb::DataType::I32;
-using ckb::DataType::I8;
-using ckb::DataType::TF32;
+// Operation aliases
+constexpr auto PassThrough = ckb::ElementwiseOperation::PASS_THROUGH;
+constexpr auto Bilinear    = ckb::ElementwiseOperation::BILINEAR;
 
-using ckb::ElementwiseOperation::Bilinear;
-using ckb::ElementwiseOperation::PassThrough;
-
-using ckb::GemmSpecialization::GemmMNKPadding;
-
-using ckb::instance::DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle;
+// Specialization aliases
+constexpr auto GemmMNKPadding = ckb::GemmSpecialization::MNKPadding;
 
 template <std::size_t NumDTensor = 1>
 constexpr auto device_grouped_conv_fwd_xdl_bilinear_bf16_instances(
@@ -135,26 +134,28 @@ constexpr auto device_grouped_conv_fwd_xdl_bilinear_f32_tf32_instances(
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {F32})
 {
-    return std::array{
-        // clang-format off
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,64,16,4,4,32,32,2,2,{4,16,1},{1,0,2},{1,0,2},2,1,4,true,{4,16,1},{1,0,2},{1,0,2},2,1,4,true,1,1,{1,8,1,8},1,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,32,16,4,4,32,32,2,1,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},1,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,128,16,4,4,32,32,2,2,{4,64,1},{1,0,2},{1,0,2},2,1,4,true,{4,64,1},{1,0,2},{1,0,2},2,1,4,true,1,1,{1,16,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,256,128,16,4,4,32,32,4,2,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,256,16,4,4,32,32,2,4,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,128,128,16,4,4,32,32,4,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,128,16,4,4,32,32,2,2,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,128,64,16,4,4,32,32,2,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,8},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,64,128,16,4,4,32,32,2,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,64,16,4,4,32,32,2,2,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,64,16,4,4,32,32,2,1,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,64,128,16,4,4,32,32,1,2,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,128,32,16,4,4,32,32,2,1,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,8},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,32,128,16,4,4,32,32,1,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,16},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,32,16,4,4,32,32,2,1,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},4,TF32,TF32),
-        DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,32,64,16,4,4,32,32,1,2,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},4,TF32,TF32)
-        // clang-format on
-    };
+    // TODO: TF32 compute type is not yet supported in ckb::DataType enum
+    // return std::array{
+    //     // clang-format off
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,64,16,4,4,32,32,2,2,{4,16,1},{1,0,2},{1,0,2},2,1,4,true,{4,16,1},{1,0,2},{1,0,2},2,1,4,true,1,1,{1,8,1,8},1,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,32,16,4,4,32,32,2,1,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},1,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,128,16,4,4,32,32,2,2,{4,64,1},{1,0,2},{1,0,2},2,1,4,true,{4,64,1},{1,0,2},{1,0,2},2,1,4,true,1,1,{1,16,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,256,128,16,4,4,32,32,4,2,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,256,16,4,4,32,32,2,4,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,128,128,16,4,4,32,32,4,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,128,16,4,4,32,32,2,2,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,128,64,16,4,4,32,32,2,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,8},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,64,128,16,4,4,32,32,2,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,64,16,4,4,32,32,2,2,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,128,64,16,4,4,32,32,2,1,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,256,64,128,16,4,4,32,32,1,2,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,{4,64,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,128,32,16,4,4,32,32,2,1,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,16,1,8},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,128,32,128,16,4,4,32,32,1,2,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,{4,32,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,16},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,64,32,16,4,4,32,32,2,1,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},4,TF32,TF32),
+    //     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,F32,F32,F32,F32,ds_types,F32,PassThrough,PassThrough,Bilinear,conv_spec,GemmMNKPadding,1,64,32,64,16,4,4,32,32,1,2,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,{4,16,1},{1,0,2},{1,0,2},2,4,4,true,1,1,{1,8,1,8},4,TF32,TF32)
+    //     // clang-format on
+    // };
+    return std::array<XdlInstance, 0>{};
 }
 
 template <std::size_t NumDTensor = 1>

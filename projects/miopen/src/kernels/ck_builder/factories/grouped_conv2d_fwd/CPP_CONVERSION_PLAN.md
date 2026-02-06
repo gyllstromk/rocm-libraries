@@ -152,10 +152,13 @@ The tuple template aliases in the original .cpp files map to constexpr factory f
 
 The factory functions in these headers have the same names as the tuple template aliases but are now `constexpr` functions that return `std::array` of kernel descriptors.
 
-## Template Parameter Conversion
+## Template Parameter Conversion Examples
 
-### Original CK Pattern
+These examples show the most common conversion patterns. See "Template Signatures by Factory Type" above for complete details on parameter differences between XDL, WMMA, and DL.
 
+### XDL/WMMA Conversion Example
+
+**Original CK Pattern:**
 ```cpp
 add_device_operation_instances(instances,
                                device_grouped_conv_fwd_xdl_f16_instances<
@@ -164,43 +167,98 @@ add_device_operation_instances(instances,
                                    GKYXC,          // BLayout
                                    Empty_Tuple,    // DsLayout
                                    NHWGK,          // ELayout
+                                   ConvFwdDefault, // ConvSpec
+                                   Empty_Tuple,    // DsDataTypes (often omitted)
+                                   PassThrough     // OutElementOp (often omitted)
+                               >{});
+```
+
+**Converted MIOpen Pattern:**
+```cpp
+// Layout and specialization aliases defined earlier in function
+add_device_operation_instances<
+    device_grouped_conv_fwd_xdl_f16_instances<0>(  // NumDTensor template param
+        2,              // spatial_dim
+        NHWGC,          // input_layout (using alias)
+        GKYXC,          // weight_layout (using alias)
+        {},             // ds_layouts (empty array for NumDTensor=0)
+        NHWGK,          // output_layout (using alias)
+        ConvFwdDefault) // conv_spec (using alias)
+        // ds_types and output_op omitted (use defaults)
+>(instances);
+```
+
+### DL Conversion Example (NO spatial_dim parameter!)
+
+**Original CK Pattern:**
+```cpp
+add_device_operation_instances(instances,
+                               device_grouped_conv2d_fwd_dl_f16_instances<
+                                   GNHWC,          // InLayout (NO NDimSpatial!)
+                                   GKYXC,          // WeiLayout
+                                   Empty_Tuple,    // DsLayout
+                                   GNHWK,          // OutLayout
+                                   Empty_Tuple,    // DsDatatype
+                                   PassThrough,    // CDEElementOp
                                    ConvFwdDefault  // ConvSpec
                                >{});
 ```
 
-### Converted MIOpen Pattern
-
+**Converted MIOpen Pattern:**
 ```cpp
+// Layout and specialization aliases defined earlier in function
 add_device_operation_instances<
-    device_grouped_conv_fwd_xdl_f16_instances<0>(  // NumDTensor template param
-        2,                                         // spatial_dim
-        ckb::TensorLayout::NHWGC,                 // input_layout
-        ckb::TensorLayout::GKYXC,                 // weight_layout
-        {},                                        // ds_layouts (empty array for NumDTensor=0)
-        ckb::TensorLayout::NHWGK,                 // output_layout
-        ckb::ConvSpecialization::DEFAULT)         // conv_spec
+    device_grouped_conv2d_fwd_dl_f16_instances<0>(  // NumDTensor template param
+        GNHWC,          // input_layout (NO spatial_dim for DL!)
+        GKYXC,          // weight_layout
+        {},             // ds_layouts (empty array)
+        GNHWK,          // output_layout
+        {},             // ds_types (empty array)
+        PassThrough,    // cde_element_op
+        ConvFwdDefault) // conv_spec
 >(instances);
 ```
 
-### Parameter Mapping
+### Parameter Mapping by Factory Type
+
+#### XDL and WMMA Factory Parameter Mapping
 
 | CK Template Parameter | Factory Function Parameter | Notes |
 |-----------------------|----------------------------|-------|
-| `NDimSpatial` (e.g., `2`) | `spatial_dim` | Becomes first function argument |
-| `ALayout` (e.g., `NHWGC`) | `input_layout` | Use `ckb::TensorLayout::` prefix |
-| `BLayout` (e.g., `GKYXC`) | `weight_layout` | Use `ckb::TensorLayout::` prefix |
-| `DsLayout` (e.g., `Empty_Tuple`) | `ds_layouts` | Becomes `{}` for empty, or array like `{ckb::TensorLayout::NHWGK}` |
-| `ELayout` (e.g., `NHWGK`) | `output_layout` | Use `ckb::TensorLayout::` prefix |
-| `ConvSpec` (e.g., `ConvFwdDefault`) | `conv_spec` | Use `ckb::ConvSpecialization::` prefix |
+| `NDimSpatial` (e.g., `2`) | `spatial_dim` | First function argument for XDL/WMMA |
+| `ALayout` (e.g., `NHWGC`) | `input_layout` | Use constexpr alias (e.g., `NHWGC`) |
+| `BLayout` (e.g., `GKYXC`) | `weight_layout` | Use constexpr alias (e.g., `GKYXC`) |
+| `DsLayout` (e.g., `Empty_Tuple`) | `ds_layouts` | Becomes `{}` for empty, or array like `{NHWGK}` |
+| `ELayout` (e.g., `NHWGK`) | `output_layout` | Use constexpr alias (e.g., `NHWGK`) |
+| `ConvSpec` (e.g., `ConvFwdDefault`) | `conv_spec` | Use constexpr alias (e.g., `ConvFwdDefault`) |
 | `DsDataTypes` | `ds_types` | Optional parameter, defaults to `{}` |
 | `OutElementOp` | `output_op` | Optional parameter, defaults to `PASS_THROUGH` |
+
+#### DL Factory Parameter Mapping (7 parameters - NO NDimSpatial)
+
+| CK Template Parameter | Factory Function Parameter | Notes |
+|-----------------------|----------------------------|-------|
+| `InLayout` | `input_layout` | Use constexpr alias - NO spatial_dim parameter! |
+| `WeiLayout` | `weight_layout` | Use constexpr alias |
+| `DsLayout` | `ds_layouts` | Becomes `{}` for empty, or array like `{GNHWK}` |
+| `OutLayout` | `output_layout` | Use constexpr alias |
+| `DsDatatype` | `ds_types` | Becomes `{}` for empty, or array like `{F16}` |
+| `CDEElementOp` | `cde_element_op` | Different from XDL's separate ops |
+| `ConvSpec` | `conv_spec` | Use constexpr alias |
 
 ### NumDTensor Template Parameter
 
 The `NumDTensor` template parameter must be determined from the `DsLayout` and `DsDataTypes`:
-- `Empty_Tuple` → `NumDTensor = 0`, `ds_layouts = {}`
-- `Tuple<Layout1>` → `NumDTensor = 1`, `ds_layouts = {ckb::TensorLayout::...}`
-- `Tuple<Layout1, Layout2>` → `NumDTensor = 2`, `ds_layouts = {ckb::TensorLayout::..., ckb::TensorLayout::...}`
+
+**For XDL and WMMA:**
+- `Empty_Tuple` in DsLayout → `NumDTensor = 0`, `ds_layouts = {}`, `ds_types = {}`
+- `Tuple<Layout1>` in DsLayout → `NumDTensor = 1`, `ds_layouts = {NHWGK}`, `ds_types = {F32}`
+- `Tuple<Layout1, Layout2>` in DsLayout → `NumDTensor = 2`, `ds_layouts = {NHWGK, NHWGK}`, `ds_types = {F32, F32}`
+
+**For DL:**
+- Same logic applies, but both `DsLayout` AND `DsDatatype` template parameters must be converted to arrays
+- Example: `Empty_Tuple, Empty_Tuple` → `NumDTensor = 0`, `ds_layouts = {}`, `ds_types = {}`
+- Example: `Tuple<GNHWK>, Tuple<F16>` → `NumDTensor = 1`, `ds_layouts = {GNHWK}`, `ds_types = {F16}`
 
 ### Layout and Specialization Aliases
 
@@ -304,6 +362,8 @@ Remove all template parameters from `DeviceGroupedConvFwdMultipleABD` in the fun
 ```cpp
 namespace ckb = ck_tile::builder;
 using namespace factories::grouped_conv_fwd;
+// NOTE: The above 'using namespace' statement imports data type aliases (F16, BF16, F32, etc.)
+// from the factory header, so you don't need to redefine them here.
 
 // Layout aliases (only define those used in this file)
 constexpr auto NHWGC = ckb::TensorLayout::NHWGC;
@@ -321,11 +381,12 @@ constexpr auto ConvFwdOddC    = ckb::ConvSpecialization::ODD_C;
 
 For each call in the original function:
 
-1. Identify the tuple template alias name (e.g., `device_grouped_conv_fwd_xdl_f16_instances`)
-2. Identify the template parameters
-3. Convert template parameters to function arguments
-4. Determine `NumDTensor` from `DsLayout`/`DsDataTypes`
-5. Call the new `add_device_operation_instances<...>(instances)`
+1. **Identify the factory type** (XDL, WMMA, or DL) from the file name and include
+2. **Identify the tuple template alias name** (e.g., `device_grouped_conv_fwd_xdl_f16_instances`)
+3. **Count and identify all template parameters** (varies by factory type: XDL/WMMA=8, DL=7)
+4. **Determine `NumDTensor`** from `DsLayout`/`DsDataTypes` (count tuple elements)
+5. **Convert template parameters to function arguments** using the appropriate mapping table above
+6. **Call the new `add_device_operation_instances<...>(instances)`** with constexpr factory function
 
 **Example Conversion:**
 
@@ -499,30 +560,36 @@ Convert files in batches by subdirectory:
 
 For each `.cpp` file:
 
-- [ ] Read the source file
-- [ ] Identify the subdirectory (dl, wmma, xdl, etc.)
-- [ ] Identify the factory function(s) being called (tuple template aliases)
-- [ ] Identify all `add_device_operation_instances` calls
-- [ ] For each call:
-  - [ ] Extract template parameters
-  - [ ] Determine `NumDTensor` from `DsLayout`
-  - [ ] Identify which layouts are used (for aliases)
-  - [ ] Identify which conv specs are used (for aliases)
-  - [ ] Check if `DsDataTypes` or `OutElementOp` differ from defaults
-- [ ] Create target file with:
-  - [ ] Updated copyright and includes
-  - [ ] Updated namespace
-  - [ ] Simplified function signature
-  - [ ] Namespace aliases (`namespace ckb`, `using namespace factories`)
+- [ ] **Read the source file** from ComposableKernel
+- [ ] **Create target subdirectory** if it doesn't exist (e.g., `mkdir -p factories/grouped_conv2d_fwd/dl/`)
+- [ ] **Identify the factory type** (XDL, WMMA, or DL) from the include path and file name
+- [ ] **Identify the subdirectory** (dl, wmma, wmma/large_tensor, xdl, xdl/comp, xdl/large_tensor, xdl/mem, xdl/merged_groups)
+- [ ] **Identify the factory function(s)** being called (tuple template aliases)
+- [ ] **Identify all `add_device_operation_instances` calls**
+- [ ] **For each call:**
+  - [ ] Identify template parameter count (8 for XDL/WMMA, 7 for DL)
+  - [ ] Extract all template parameters
+  - [ ] Determine `NumDTensor` from `DsLayout` (count tuple elements)
+  - [ ] Identify which layouts are used (for constexpr aliases)
+  - [ ] Identify which conv specs are used (for constexpr aliases)
+  - [ ] Check if `DsDataTypes` or `OutElementOp`/`CDEElementOp` differ from defaults
+- [ ] **Create target file with:**
+  - [ ] Updated copyright and includes (use factory header, not CK header)
+  - [ ] Updated namespace (`miopen::conv::ck_builder::instance`)
+  - [ ] Simplified function signature (no template params on DeviceGroupedConvFwdMultipleABD)
+  - [ ] Namespace aliases (`namespace ckb = ck_tile::builder;`)
+  - [ ] Using directive (`using namespace factories::grouped_conv_fwd;`)
+  - [ ] NOTE comment that data type aliases are imported (no need to redefine)
   - [ ] Layout aliases (only those used in the file)
   - [ ] Specialization aliases (only those used in the file)
-  - [ ] Data type aliases if needed (F16, BF16, F32, I8, etc.)
-  - [ ] Converted `add_device_operation_instances<...>` calls
-- [ ] Add file to `src/kernels/ck_builder/CMakeLists.txt`:
-  - [ ] Determine the correct source list section (dl, wmma, xdl, etc.)
-  - [ ] Add relative path from `src/kernels/ck_builder/` in alphabetical order
+  - [ ] Converted `add_device_operation_instances<...>` calls using correct parameter mapping for factory type
+- [ ] **Add file to `src/kernels/ck_builder/CMakeLists.txt`:**
+  - [ ] Determine the correct source list variable (see mapping above)
+  - [ ] Add relative path from `src/kernels/ck_builder/` in alphabetical order within section
   - [ ] Verify CMakeLists.txt syntax
-- [ ] Verify file compiles without errors or warnings
+- [ ] **Verify compilation:**
+  - [ ] File compiles without errors
+  - [ ] No warnings generated
 
 ## Special Cases
 
@@ -617,34 +684,97 @@ src/kernels/ck_builder/factories/grouped_conv2d_fwd/
         └── *.cpp files
 ```
 
+### CMakeLists.txt Structure Setup
+
+**PREREQUISITE:** Before converting files, the CMakeLists.txt must be updated to include source list sections. The current CMakeLists.txt only contains static tests. You need to add source list variables.
+
+**Option 1: Add source lists as files are converted**
+- Start with empty source list variables
+- Add each file as you convert it
+
+**Option 2: Create all source list sections upfront**
+- Create all necessary source list variables before conversion
+- Add files to appropriate sections during conversion
+
+### Recommended CMakeLists.txt Structure
+
+Add the following sections to `src/kernels/ck_builder/CMakeLists.txt` (before or after the existing `add_library(ck_builder ...)` block):
+
+```cmake
+# Grouped Conv2D Forward - DL (4 files)
+set(GROUPED_CONV2D_FWD_DL_SOURCES)
+
+# Grouped Conv2D Forward - WMMA (16 base files)
+set(GROUPED_CONV2D_FWD_WMMA_SOURCES)
+
+# Grouped Conv2D Forward - WMMA V3 (10 files + 2 large tensor = 12 files)
+set(GROUPED_CONV2D_FWD_WMMA_V3_SOURCES)
+
+# Grouped Conv2D Forward - XDL Base (19 files)
+set(GROUPED_CONV2D_FWD_XDL_SOURCES)
+
+# Grouped Conv2D Forward - XDL Comp (15 files)
+set(GROUPED_CONV2D_FWD_XDL_COMP_SOURCES)
+
+# Grouped Conv2D Forward - XDL Large Tensor (5 files)
+set(GROUPED_CONV2D_FWD_XDL_LARGE_TENSOR_SOURCES)
+
+# Grouped Conv2D Forward - XDL Mem (16 files)
+set(GROUPED_CONV2D_FWD_XDL_MEM_SOURCES)
+
+# Grouped Conv2D Forward - XDL Merged Groups (8 files)
+set(GROUPED_CONV2D_FWD_XDL_MERGED_GROUPS_SOURCES)
+```
+
+Then modify the `add_library(ck_builder ...)` to include these sources:
+
+```cmake
+add_library(ck_builder STATIC
+    # Existing static tests
+    static_tests/grouped_conv_2d_fwd_xdl_f32.cpp
+    static_tests/grouped_conv_2d_fwd_xdl_v3_f32.cpp
+    static_tests/grouped_conv_2d_fwd_xdl_large_tensor_f32.cpp
+    static_tests/grouped_conv_2d_fwd_wmma_f32.cpp
+    static_tests/grouped_conv_2d_fwd_dl_f32.cpp
+
+    # Grouped conv2d fwd sources
+    ${GROUPED_CONV2D_FWD_DL_SOURCES}
+    ${GROUPED_CONV2D_FWD_WMMA_SOURCES}
+    ${GROUPED_CONV2D_FWD_WMMA_V3_SOURCES}
+    ${GROUPED_CONV2D_FWD_XDL_SOURCES}
+    ${GROUPED_CONV2D_FWD_XDL_COMP_SOURCES}
+    ${GROUPED_CONV2D_FWD_XDL_LARGE_TENSOR_SOURCES}
+    ${GROUPED_CONV2D_FWD_XDL_MEM_SOURCES}
+    ${GROUPED_CONV2D_FWD_XDL_MERGED_GROUPS_SOURCES}
+)
+```
+
 ### Adding Files to CMakeLists.txt
 
 For each converted `.cpp` file:
 
 1. **Open** `src/kernels/ck_builder/CMakeLists.txt`
-2. **Find the appropriate source list variable** based on subdirectory:
-   - DL files → Add to grouped_conv2d_fwd_dl section
-   - WMMA files → Add to grouped_conv2d_fwd_wmma section
-   - XDL files → Add to appropriate xdl subsection (base, comp, large_tensor, mem, merged_groups)
-3. **Add the relative path** from `src/kernels/ck_builder/` (e.g., `factories/grouped_conv2d_fwd/dl/device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f16_instance.cpp`)
+2. **Determine the appropriate source list variable** based on subdirectory:
+   - `dl/*.cpp` → `GROUPED_CONV2D_FWD_DL_SOURCES`
+   - `wmma/*.cpp` (not V3) → `GROUPED_CONV2D_FWD_WMMA_SOURCES`
+   - `wmma/*cshufflev3*.cpp` or `wmma/large_tensor/*.cpp` → `GROUPED_CONV2D_FWD_WMMA_V3_SOURCES`
+   - `xdl/*.cpp` (base directory) → `GROUPED_CONV2D_FWD_XDL_SOURCES`
+   - `xdl/comp/*.cpp` → `GROUPED_CONV2D_FWD_XDL_COMP_SOURCES`
+   - `xdl/large_tensor/*.cpp` → `GROUPED_CONV2D_FWD_XDL_LARGE_TENSOR_SOURCES`
+   - `xdl/mem/*.cpp` → `GROUPED_CONV2D_FWD_XDL_MEM_SOURCES`
+   - `xdl/merged_groups/*.cpp` → `GROUPED_CONV2D_FWD_XDL_MERGED_GROUPS_SOURCES`
+3. **Add the relative path** from `src/kernels/ck_builder/` to the appropriate set() command
 4. **Maintain alphabetical ordering** within each section
-5. **Follow the existing pattern** in the CMakeLists.txt
+5. **Format correctly** - one file per line, indented
 
-Example CMakeLists.txt section:
+Example after adding some files:
 ```cmake
-# Grouped Conv2D Forward - XDL
-set(GROUPED_CONV2D_FWD_XDL_SOURCES
-    factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_bf16_instance.cpp
-    factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f16_instance.cpp
-    factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f32_instance.cpp
-    # ... more files
-)
-
-# Grouped Conv2D Forward - DL
+# Grouped Conv2D Forward - DL (4 files)
 set(GROUPED_CONV2D_FWD_DL_SOURCES
     factories/grouped_conv2d_fwd/dl/device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f16_instance.cpp
     factories/grouped_conv2d_fwd/dl/device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f32_instance.cpp
-    # ... more files
+    factories/grouped_conv2d_fwd/dl/device_grouped_conv2d_fwd_dl_nhwgc_gkyxc_nhwgk_f16_instance.cpp
+    factories/grouped_conv2d_fwd/dl/device_grouped_conv2d_fwd_dl_nhwgc_gkyxc_nhwgk_f32_instance.cpp
 )
 ```
 
@@ -774,15 +904,25 @@ Before starting .cpp conversions, verify:
 
 ## Progress Tracking
 
-Use the following checklist to track conversion progress:
+Use the following phase-based checklist to track conversion progress. Complete each phase before moving to the next for better organization.
 
-### DL Files (4)
+### Phase 1: DL Files (4 files) - SIMPLEST, START HERE
+
+Good for learning the conversion process. DL has 7-parameter templates (no NDimSpatial).
+
 - [ ] dl/device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f16_instance.cpp
 - [ ] dl/device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f32_instance.cpp
 - [ ] dl/device_grouped_conv2d_fwd_dl_nhwgc_gkyxc_nhwgk_f16_instance.cpp
 - [ ] dl/device_grouped_conv2d_fwd_dl_nhwgc_gkyxc_nhwgk_f32_instance.cpp
 
-### WMMA Files (28)
+**Phase 1 Complete:** ☐ All 4 DL files converted and compiling
+
+---
+
+### Phase 2: WMMA Base Files (16 files) - MODERATE COMPLEXITY
+
+Standard WMMA files with 8-parameter templates. Good practice before tackling XDL.
+
 - [ ] wmma/device_grouped_conv2d_fwd_wmma_gnhwc_gkyxc_gnhwk_f16_instance.cpp
 - [ ] wmma/device_grouped_conv2d_fwd_wmma_gnhwc_gkyxc_gnhwk_f16_1x1p0_instance.cpp
 - [ ] wmma/device_grouped_conv2d_fwd_wmma_gnhwc_gkyxc_gnhwk_f16_1x1s1p0_instance.cpp
@@ -799,20 +939,36 @@ Use the following checklist to track conversion progress:
 - [ ] wmma/device_grouped_conv2d_fwd_wmma_nhwgc_gkyxc_nhwgk_i8_1x1p0_instance.cpp
 - [ ] wmma/device_grouped_conv2d_fwd_wmma_nhwgc_gkyxc_nhwgk_i8_1x1s1p0_instance.cpp
 - [ ] wmma/device_grouped_conv2d_fwd_wmma_nhwgc_gkyxc_nhwgk_i8_oddc_instance.cpp
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part1.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part2.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part3.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part4.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part1.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part2.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part3.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part4.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_wave_transfer_nhwgc_gkyxc_nhwgk_f16_instance.cpp (V3 - unsupported)
-- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_wave_transfer_nhwgc_gkyxc_nhwgk_bf16_instance.cpp (V3 - unsupported)
-- [ ] wmma/large_tensor/device_grouped_conv2d_fwd_wmma_cshufflev3_large_tensor_nhwgc_gkyxc_nhwgk_f16_instance.cpp (V3 - unsupported)
-- [ ] wmma/large_tensor/device_grouped_conv2d_fwd_wmma_cshufflev3_large_tensor_nhwgc_gkyxc_nhwgk_bf16_instance.cpp (V3 - unsupported)
 
-### XDL Files (64)
+**Phase 2 Complete:** ☐ All 16 WMMA base files converted and compiling
+
+---
+
+### Phase 3: WMMA V3 Files (12 files) - UNSUPPORTED BUT CONVERT ANYWAY
+
+These use unsupported V3 templates and will generate empty arrays. Convert for completeness and future support.
+
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part1.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part2.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part3.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instance_part4.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part1.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part2.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part3.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_bf16_instance_part4.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_wave_transfer_nhwgc_gkyxc_nhwgk_f16_instance.cpp
+- [ ] wmma/device_grouped_conv2d_fwd_wmma_cshufflev3_wave_transfer_nhwgc_gkyxc_nhwgk_bf16_instance.cpp
+- [ ] wmma/large_tensor/device_grouped_conv2d_fwd_wmma_cshufflev3_large_tensor_nhwgc_gkyxc_nhwgk_f16_instance.cpp
+- [ ] wmma/large_tensor/device_grouped_conv2d_fwd_wmma_cshufflev3_large_tensor_nhwgc_gkyxc_nhwgk_bf16_instance.cpp
+
+**Phase 3 Complete:** ☐ All 12 WMMA V3 files converted and compiling (will generate no kernel instances)
+
+---
+
+### Phase 4: XDL Base Files (20 files) - MOST COMMON PATTERN
+
+Standard XDL files. These follow the same pattern as Phase 2 but with XDL-specific factories.
+
 - [ ] xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_bf16_instance.cpp
 - [ ] xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f16_instance.cpp
 - [ ] xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f32_instance.cpp
@@ -833,6 +989,16 @@ Use the following checklist to track conversion progress:
 - [ ] xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkyxc_ngkhw_f16_instance.cpp
 - [ ] xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkyxc_ngkhw_f32_instance.cpp
 - [ ] xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkyxc_ngkhw_int8_instance.cpp
+
+**Phase 4 Complete:** ☐ All 20 XDL base files converted and compiling
+
+---
+
+### Phase 5: XDL Specialized Files (44 files) - LARGEST BATCH
+
+Specialized XDL variants (comp, large_tensor, mem, merged_groups). Can be parallelized across subdirectories.
+
+#### XDL Comp (15 files)
 - [ ] xdl/comp/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_comp_instance.cpp
 - [ ] xdl/comp/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_comp_2x_instance.cpp
 - [ ] xdl/comp/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_comp_part2_instance.cpp
@@ -848,11 +1014,15 @@ Use the following checklist to track conversion progress:
 - [ ] xdl/comp/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_comp_2x_instance.cpp
 - [ ] xdl/comp/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_comp_part2_instance.cpp
 - [ ] xdl/comp/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f32_comp_instance.cpp
+
+#### XDL Large Tensor (5 files)
 - [ ] xdl/large_tensor/device_grouped_conv2d_fwd_xdl_large_tensor_nhwgc_gkyxc_nhwgk_bf16_instance.cpp
 - [ ] xdl/large_tensor/device_grouped_conv2d_fwd_xdl_large_tensor_nhwgc_gkyxc_nhwgk_f16_instance.cpp
 - [ ] xdl/large_tensor/device_grouped_conv2d_fwd_xdl_large_tensor_nhwgc_gkyxc_nhwgk_f32_instance.cpp
 - [ ] xdl/large_tensor/device_grouped_conv2d_fwd_xdl_large_tensor_nhwgc_gkyxc_nhwgk_f32_tf32_instance.cpp
 - [ ] xdl/large_tensor/device_grouped_conv2d_fwd_xdl_large_tensor_nhwgc_gkyxc_nhwgk_int8_instance.cpp
+
+#### XDL Mem (16 files)
 - [ ] xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_mem_inter_instance.cpp
 - [ ] xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_mem_intra_instance.cpp
 - [ ] xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_direct_load_instance.cpp
@@ -869,6 +1039,8 @@ Use the following checklist to track conversion progress:
 - [ ] xdl/mem/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_mem_intra_instance.cpp
 - [ ] xdl/mem/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f32_mem_inter_instance.cpp
 - [ ] xdl/mem/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f32_mem_intra_instance.cpp
+
+#### XDL Merged Groups (8 files)
 - [ ] xdl/merged_groups/device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_bf16_instance.cpp
 - [ ] xdl/merged_groups/device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_f16_instance.cpp
 - [ ] xdl/merged_groups/device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_f32_instance.cpp
@@ -877,6 +1049,20 @@ Use the following checklist to track conversion progress:
 - [ ] xdl/merged_groups/device_grouped_conv2d_fwd_xdl_merged_groups_ngchw_gkcyx_ngkhw_bf16_instance.cpp
 - [ ] xdl/merged_groups/device_grouped_conv2d_fwd_xdl_merged_groups_ngchw_gkcyx_ngkhw_f16_instance.cpp
 - [ ] xdl/merged_groups/device_grouped_conv2d_fwd_xdl_merged_groups_ngchw_gkcyx_ngkhw_f32_instance.cpp
+
+**Phase 5 Complete:** ☐ All 44 XDL specialized files converted and compiling
+
+---
+
+### Overall Progress Summary
+
+- **Phase 1 (DL):** ☐ 4/4 files
+- **Phase 2 (WMMA Base):** ☐ 16/16 files
+- **Phase 3 (WMMA V3):** ☐ 12/12 files
+- **Phase 4 (XDL Base):** ☐ 20/20 files
+- **Phase 5 (XDL Specialized):** ☐ 44/44 files
+
+**TOTAL:** ☐ 96/96 files converted and compiling
 
 ## Summary
 

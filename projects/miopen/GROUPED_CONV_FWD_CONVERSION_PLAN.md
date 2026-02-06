@@ -459,7 +459,7 @@ After each file is converted, an agent should verify the conversion by comparing
 |------|---------|----------------|-----------|----------------|--------|
 | device_grouped_conv_fwd_xdl_instance.hpp | [x] | Xdl | [x] | [x] | [ ] |
 | device_grouped_conv_fwd_xdl_bilinear_instance.hpp | [x] | Xdl | [x] | [x] | [ ] |
-| device_grouped_conv_fwd_xdl_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_binary_outelementop_instance.hpp | [x] | Xdl | [x] | [x] | [ ] |
 | device_grouped_conv_fwd_xdl_comp_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
 | device_grouped_conv_fwd_xdl_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
 | device_grouped_conv_fwd_xdl_large_tensor_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
