@@ -84,6 +84,17 @@ struct DlAlgorithm
     // Specializations
     ConvSpecial fwd_specialization;
     GemmSpecial gemm_specialization;
+
+    // Elementwise operations applied during convolution
+    // - input_op: Applied to input tensor (A) before GEMM
+    // - weight_op: Applied to weight tensor (B) before GEMM
+    // - output_op: Applied to output tensor (CDE) after GEMM (epilogue)
+    struct ElementwiseOps
+    {
+        ckb::ElementwiseOperation input_op;
+        ckb::ElementwiseOperation weight_op;
+        ckb::ElementwiseOperation output_op;
+    } elementwise_ops;
 };
 
 static_assert(ckb::factory::FwdDlAlgorithm<DlAlgorithm>);
@@ -133,7 +144,10 @@ constexpr DlInstance DeviceGroupedConvFwdDlMultipleD_NHWC_KYXC_NHWK(
     ckb::TensorLayout weight_layout,
     const std::array<ckb::TensorLayout, NumDTensor>& ds_layouts,
     ckb::TensorLayout output_layout,
-    // 10-12. Elementwise operations (not stored in DlSignature/DlAlgorithm currently)
+    // 10-12. Elementwise operations
+    ckb::ElementwiseOperation input_elementwise_op,
+    ckb::ElementwiseOperation weight_elementwise_op,
+    ckb::ElementwiseOperation output_elementwise_op,
     // 13-14. Specializations
     ckb::ConvSpecialization conv_fwd_specialization,
     ckb::GemmSpecialization gemm_specialization,
@@ -249,7 +263,12 @@ constexpr DlInstance DeviceGroupedConvFwdDlMultipleD_NHWC_KYXC_NHWK(
                 }
             },
             .fwd_specialization  = conv_fwd_specialization,
-            .gemm_specialization = gemm_specialization
+            .gemm_specialization = gemm_specialization,
+            .elementwise_ops = {
+                .input_op  = input_elementwise_op,
+                .weight_op = weight_elementwise_op,
+                .output_op = output_elementwise_op
+            }
         }
     };
     // clang-format on

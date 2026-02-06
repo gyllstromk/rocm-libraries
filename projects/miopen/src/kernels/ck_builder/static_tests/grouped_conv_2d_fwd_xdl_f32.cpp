@@ -53,6 +53,11 @@ namespace instance {
         {},                  // ds_data_types (no D tensors)
         ckb::DataType::FP32, // output_data_type
 
+        // Elementwise operations
+        ckb::ElementwiseOperation::PASS_THROUGH, // input_elementwise_op
+        ckb::ElementwiseOperation::PASS_THROUGH, // weight_elementwise_op
+        ckb::ElementwiseOperation::PASS_THROUGH, // output_elementwise_op
+
         // Specializations
         ckb::ConvSpecialization::DEFAULT,    // conv_fwd_specialization
         ckb::GemmSpecialization::MNKPadding, // gemm_specialization

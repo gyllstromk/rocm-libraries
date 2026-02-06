@@ -101,6 +101,17 @@ struct XdlLargeTensorAlgorithm
     std::size_t num_conv_groups_to_merge;
     PipeSched loop_scheduler;
 
+    // Elementwise operations applied during convolution
+    // - input_op: Applied to input tensor (A) before GEMM
+    // - weight_op: Applied to weight tensor (B) before GEMM
+    // - output_op: Applied to output tensor (CDE) after GEMM (epilogue)
+    struct ElementwiseOps
+    {
+        ckb::ElementwiseOperation input_op;
+        ckb::ElementwiseOperation weight_op;
+        ckb::ElementwiseOperation output_op;
+    } elementwise_ops;
+
     // Specialization field for large tensor support
     static constexpr ckb::ConvAlgorithmSpecialization specialization =
         ckb::ConvAlgorithmSpecialization::LARGE_TENSOR;
@@ -134,7 +145,10 @@ constexpr XdlLargeTensorInstance DeviceGroupedConvFwdMultipleD_Xdl_CShuffle_Larg
     ckb::DataType cshuffle_data_type,
     const std::array<ckb::DataType, NumDTensor>& ds_data_types,
     ckb::DataType output_data_type,
-    // 12-14. Elementwise operations (not stored in XdlSignature/XdlLargeTensorAlgorithm currently)
+    // 12-14. Elementwise operations
+    ckb::ElementwiseOperation input_elementwise_op,
+    ckb::ElementwiseOperation weight_elementwise_op,
+    ckb::ElementwiseOperation output_elementwise_op,
     // 15-16. Specializations
     ckb::ConvSpecialization conv_fwd_specialization,
     ckb::GemmSpecialization gemm_specialization,
@@ -289,7 +303,12 @@ constexpr XdlLargeTensorInstance DeviceGroupedConvFwdMultipleD_Xdl_CShuffle_Larg
             .gemm_specialization        = gemm_specialization,
             .num_gemm_k_prefetch_stages = num_gemm_k_prefetch_stage,
             .num_conv_groups_to_merge   = num_conv_groups_to_merge,
-            .loop_scheduler             = loop_scheduler
+            .loop_scheduler             = loop_scheduler,
+            .elementwise_ops = {
+                .input_op  = input_elementwise_op,
+                .weight_op = weight_elementwise_op,
+                .output_op = output_elementwise_op
+            }
         }
     };
     // clang-format on

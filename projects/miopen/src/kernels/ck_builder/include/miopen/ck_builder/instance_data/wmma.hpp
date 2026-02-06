@@ -95,6 +95,17 @@ struct WmmaAlgorithm
     std::size_t num_conv_groups_to_merge;
     PipeSched loop_scheduler;
     PipeVer pipeline_version;
+
+    // Elementwise operations applied during convolution
+    // - input_op: Applied to input tensor (A) before GEMM
+    // - weight_op: Applied to weight tensor (B) before GEMM
+    // - output_op: Applied to output tensor (CDE) after GEMM (epilogue)
+    struct ElementwiseOps
+    {
+        ckb::ElementwiseOperation input_op;
+        ckb::ElementwiseOperation weight_op;
+        ckb::ElementwiseOperation output_op;
+    } elementwise_ops;
 };
 
 static_assert(ckb::factory::FwdWmmaAlgorithm<WmmaAlgorithm>);
@@ -127,7 +138,10 @@ constexpr WmmaInstance DeviceGroupedConvFwdMultipleD_Wmma_CShuffle(
     ckb::DataType cshuffle_data_type,
     const std::array<ckb::DataType, NumDTensor>& ds_data_types,
     ckb::DataType output_data_type,
-    // 12-14. Elementwise operations (not stored in WmmaSignature/WmmaAlgorithm currently)
+    // 12-14. Elementwise operations
+    ckb::ElementwiseOperation input_elementwise_op,
+    ckb::ElementwiseOperation weight_elementwise_op,
+    ckb::ElementwiseOperation output_elementwise_op,
     // 15-16. Specializations
     ckb::ConvSpecialization conv_fwd_specialization,
     ckb::GemmSpecialization gemm_specialization,
@@ -277,7 +291,12 @@ constexpr WmmaInstance DeviceGroupedConvFwdMultipleD_Wmma_CShuffle(
             .num_gemm_k_prefetch_stages = num_gemm_k_prefetch_stage,
             .num_conv_groups_to_merge   = 1,
             .loop_scheduler             = loop_scheduler,
-            .pipeline_version           = pipeline_version
+            .pipeline_version           = pipeline_version,
+            .elementwise_ops = {
+                .input_op  = input_elementwise_op,
+                .weight_op = weight_elementwise_op,
+                .output_op = output_elementwise_op
+            }
         }
     };
     // clang-format on

@@ -56,6 +56,11 @@ constexpr auto grouped_conv_2d_fwd_wmma_f16_instance_1 =
         {},                  // ds_data_types (no D tensors)
         ckb::DataType::FP16, // output_data_type
 
+        // Elementwise operations
+        ckb::ElementwiseOperation::PASS_THROUGH, // input_elementwise_op
+        ckb::ElementwiseOperation::PASS_THROUGH, // weight_elementwise_op
+        ckb::ElementwiseOperation::PASS_THROUGH, // output_elementwise_op
+
         // Specializations
         ckb::ConvSpecialization::DEFAULT,    // conv_fwd_specialization
         ckb::GemmSpecialization::MNKPadding, // gemm_specialization
