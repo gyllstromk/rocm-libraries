@@ -10,33 +10,34 @@ namespace ck_builder {
 namespace instance {
 
 // Test instance using the DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle_V3 helper
-// This matches the F32 instance from CK's device_grouped_conv_fwd_xdl_comp_instance.hpp:202
+// This matches a valid F32 instance from CK's device_grouped_conv_fwd_xdl_mem_instance.hpp
+// (5th instance in device_grouped_conv_fwd_xdl_f32_mem_instances - memory friendly variant)
 //
 // Original CK instance:
 // DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle_V3<
 //     NDimSpatial, ALayout, BLayout, DsLayout, ELayout, F32, F32, F32, F32, DsDataTypes, F32,
 //     PassThrough, PassThrough, OutElementOp, ConvSpec, GemmMNKPadding,
-//     256,              // NumGemmKPrefetch
+//     128,              // NumGemmKPrefetch
 //     128,              // BlockSize
-//     128, 32, 8,       // MPerBlock, NPerBlock, KPerBlock
+//     128, 32, 64,      // MPerBlock, NPerBlock, KPerBlock
 //     8, 8,             // AK1, BK1
 //     32, 32,           // MPerXDL, NPerXDL
-//     2, 2,             // MXdlPerWave, NXdlPerWave
-//     S<4, 64, 1>,      // ABlockTransferThreadClusterLengths_K0_M_K1
+//     2, 1,             // MXdlPerWave, NXdlPerWave
+//     S<8, 16, 1>,      // ABlockTransferThreadClusterLengths_K0_M_K1
 //     S<1, 0, 2>,       // ABlockTransferThreadClusterArrangeOrder
 //     S<1, 0, 2>,       // ABlockTransferSrcAccessOrder
 //     2, 4, 4,          // ABlockTransferSrcVectorDim, SrcScalarPerVector, DstScalarPerVector_K1
 //     0,                // ABlockLdsExtraM (false)
-//     S<4, 64, 1>,      // BBlockTransferThreadClusterLengths_K0_N_K1
+//     S<8, 16, 1>,      // BBlockTransferThreadClusterLengths_K0_N_K1
 //     S<1, 0, 2>,       // BBlockTransferThreadClusterArrangeOrder
 //     S<1, 0, 2>,       // BBlockTransferSrcAccessOrder
 //     2, 4, 4,          // BBlockTransferSrcVectorDim, SrcScalarPerVector, DstScalarPerVector_K1
 //     0,                // BBlockLdsExtraN (false)
 //     1, 1,             // CShuffleMXdlPerWavePerShuffle, CShuffleNXdlPerWavePerShuffle
-//     S<1, 32, 1, 8>,   // CBlockTransferClusterLengths_MBlock_MPerBlock_NBlock_NPerBlock
-//     8,                // CBlockTransferScalarPerVector_NPerBlock
-//     BlockGemmPipelineScheduler::Intrawave,
-//     BlockGemmPipelineVersion::v4>
+//     S<1, 16, 1, 8>,   // CBlockTransferClusterLengths_MBlock_MPerBlock_NBlock_NPerBlock
+//     4,                // CBlockTransferScalarPerVector_NPerBlock
+//     BlkGemmPipeSched,
+//     BlockGemmPipelineVersion::v2>
 
 [[maybe_unused]] constexpr auto grouped_conv_2d_fwd_xdl_v3_f32_instance_1 =
     DeviceGroupedConvFwdMultipleABD_Xdl_CShuffle_V3<0>(
@@ -60,11 +61,11 @@ namespace instance {
         ckb::GemmSpecialization::MNKPadding, // gemm_specialization
 
         // Prefetch and block dimensions
-        256, // num_gemm_k_prefetch_stage
+        128, // num_gemm_k_prefetch_stage
         128, // block_size
         128, // m_per_block
         32,  // n_per_block
-        8,   // k_per_block
+        64,  // k_per_block
 
         // XDL parameters
         8,  // ak1
@@ -72,10 +73,10 @@ namespace instance {
         32, // m_per_xdl
         32, // n_per_xdl
         2,  // m_xdl_per_wave
-        2,  // n_xdl_per_wave
+        1,  // n_xdl_per_wave
 
         // A block transfer parameters
-        {4, 64, 1}, // a_thread_cluster_lengths
+        {8, 16, 1}, // a_thread_cluster_lengths
         {1, 0, 2},  // a_thread_cluster_arrange_order
         {1, 0, 2},  // a_block_transfer_src_access_order
         2,          // a_block_transfer_src_vector_dim
@@ -84,7 +85,7 @@ namespace instance {
         false,      // a_block_lds_extra_m
 
         // B block transfer parameters
-        {4, 64, 1}, // b_thread_cluster_lengths
+        {8, 16, 1}, // b_thread_cluster_lengths
         {1, 0, 2},  // b_thread_cluster_arrange_order
         {1, 0, 2},  // b_block_transfer_src_access_order
         2,          // b_block_transfer_src_vector_dim
@@ -95,8 +96,8 @@ namespace instance {
         // C shuffle parameters
         1,             // c_shuffle_m_xdl_per_wave_per_shuffle
         1,             // c_shuffle_n_xdl_per_wave_per_shuffle
-        {1, 32, 1, 8}, // c_thread_cluster_lengths
-        8,             // c_block_transfer_scalar_per_vector
+        {1, 16, 1, 8}, // c_thread_cluster_lengths
+        4,             // c_block_transfer_scalar_per_vector
 
         // Compute data types
         ckb::DataType::FP32, // input_compute_type
@@ -104,7 +105,7 @@ namespace instance {
 
         // V3-specific parameters
         ckb::PipelineScheduler::INTRAWAVE, // loop_scheduler
-        ckb::PipelineVersion::V4,          // pipeline_version
+        ckb::PipelineVersion::V2,          // pipeline_version
         1,                                 // num_conv_groups_to_merge
         false                              // direct_load
     );
