@@ -50,13 +50,13 @@ Static compile-time validation tests are located in:
 
 ## Unsupported Helper Function Stubs
 
-The following CK device template classes are used in the source files but are **not supported** by the CK Builder. Stub helper functions must be created with `static_assert(false)` to produce a compile-time error if accidentally used.
+The following CK device template classes are used in the source files but are **not supported** by the CK Builder. Stub helper functions must be created with a dependent `static_assert` (e.g., `static_assert(NumDTensor != NumDTensor, ...)`) to produce a compile-time error if accidentally instantiated. Using a dependent expression ensures the assertion only triggers on template instantiation, not during parsing.
 
 ### Unsupported Template Classes
 
 | Source Template Class | Stub File | Used By |
 | --------------------- | --------- | ------- |
-| `DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3` | wmma_v3.hpp | 10 WMMA cshufflev3 files |
+| `DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3` | wmma_v3.hpp | 9 WMMA cshufflev3 files |
 | `DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor` | wmma_v3_large_tensor.hpp | device_grouped_conv_fwd_wmma_cshufflev3_large_tensor_instance.hpp |
 
 ### Stub Implementation Template
@@ -142,7 +142,8 @@ constexpr int DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3(
     ckb::PipelineScheduler loop_scheduler,
     ckb::PipelineVersion pipeline_version)
 {
-    static_assert(false,
+    // Use dependent false to ensure error only triggers on instantiation
+    static_assert(NumDTensor != NumDTensor,
                   "DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3 is not supported by CK Builder");
     return 0;
 }
@@ -228,7 +229,8 @@ constexpr int DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor(
     std::array<std::size_t, 4> c_thread_cluster_lengths,
     std::size_t c_block_transfer_scalar_per_vector)
 {
-    static_assert(false,
+    // Use dependent false to ensure error only triggers on instantiation
+    static_assert(NumDTensor != NumDTensor,
                   "DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor is not supported by CK Builder");
     return 0;
 }
@@ -243,7 +245,7 @@ constexpr int DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor(
 
 The following source files use unsupported template classes and will require the stub headers:
 
-**Using `DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3` (10 files):**
+**Using `DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3` (9 files):**
 
 1. device_grouped_conv_fwd_wmma_cshufflev3_instance.hpp
 2. device_grouped_conv_fwd_wmma_cshufflev3_bilinear_instance.hpp
@@ -448,3 +450,66 @@ constexpr auto GemmMNKPadding  = ckb::GemmSpecialization::MNK_PADDING;
 3. Parameter counts match helper function signatures
 4. All aliases are correctly defined and used
 5. One-line format with clang-format guards is maintained
+
+## Conversion Checklist
+
+### XDL Files
+
+| File | Audited | Templates Used | Converted | Tested |
+|------|---------|----------------|-----------|--------|
+| device_grouped_conv_fwd_xdl_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_bilinear_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_comp_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_large_tensor_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_mem_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_merged_groups_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_scale_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_scaleadd_ab_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_scaleadd_scaleadd_relu_instance.hpp | [ ] | | [ ] | [ ] |
+
+### WMMA Files
+
+| File | Audited | Templates Used | Converted | Tested |
+|------|---------|----------------|-----------|--------|
+| device_grouped_conv_fwd_wmma_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_bilinear_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_large_tensor_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_scale_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_scaleadd_ab_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_scaleadd_scaleadd_relu_instance.hpp | [ ] | | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instance.hpp | [ ] | | [ ] | [ ] |
+
+### DL Files
+
+| File | Audited | Templates Used | Converted | Tested |
+|------|---------|----------------|-----------|--------|
+| device_grouped_conv_fwd_dl_instance.hpp | [ ] | | [ ] | [ ] |
+
+### Checklist Legend
+
+- **Audited**: Source file reviewed to identify all template classes used
+- **Templates Used**: List template classes found (e.g., `Xdl`, `XdlV3`, `Wmma`, `WmmaV3`, `XdlLargeTensor`, `Dl`)
+- **Converted**: Factory file created in target directory
+- **Tested**: Static tests added and compilation verified
+
+### Per-File Conversion Steps
+
+For each file:
+
+1. [ ] Read source file and count all template instantiations
+2. [ ] Identify all template classes used (may be multiple per file)
+3. [ ] List unique data types, layouts, operations, specializations
+4. [ ] Create factory file with appropriate includes
+5. [ ] Define type/layout/operation aliases at file top
+6. [ ] Create separate factory function for each template class used
+7. [ ] Convert each `using` statement to constexpr function call
+8. [ ] Verify parameter count matches helper signature
+9. [ ] Add static test for new factory
+10. [ ] Compile and verify no errors
