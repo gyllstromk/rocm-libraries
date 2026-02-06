@@ -295,7 +295,7 @@ constexpr auto GemmMNKPadding  = ckb::GemmSpecialization::MNK_PADDING;
 
 2. **For each source file, convert in TWO STAGES:**
 
-   Due to the large size of these files (often containing hundreds of kernel instances), each file should be converted in two passes. This allows for incremental progress and easier review. The files will not compile until the conversion is complete.
+   Due to the large size of these files (often containing hundreds of kernel instances), each file should be converted in two passes. This allows for incremental progress and easier review. The files will not compile until the conversion is complete. These two passes should be done as separate steps or you will run into token output limits and fail. Each function in Stage 2 should also be done as a separate step.
 
    ### Stage 1: Create file structure with stub functions
 
@@ -433,52 +433,71 @@ constexpr auto GemmMNKPadding  = ckb::GemmSpecialization::MNK_PADDING;
 4. All aliases are correctly defined and used
 5. One-line format with clang-format guards is maintained
 
+### Agent Verification
+
+After each file is converted, an agent should verify the conversion by comparing the original CK source file against the converted MIOpen ck_builder file. The verification agent must:
+
+1. Read this conversion plan document in full
+2. Read all referenced documentation (README files, helper function headers)
+3. Read the original CK source file being verified
+4. Read the converted MIOpen ck_builder file
+5. Verify:
+   - All template aliases were converted to constexpr functions
+   - Instance counts match between original and converted
+   - Data type mappings are correct (BF16, F16, F32, TF32, int8_t→I8, int32_t→I32, etc.)
+   - All numeric parameters were copied correctly
+   - S<a,b,c> sequences were converted to {a,b,c} initializer lists
+   - Boolean values (1 → true) are correctly converted
+   - Any conditional compilation guards (#ifdef) are correctly placed inside functions with #else returning empty arrays
+6. Report any discrepancies found
+
 ## Conversion Checklist
 
 ### XDL Files
 
-| File | Audited | Templates Used | Converted | Tested |
-|------|---------|----------------|-----------|--------|
-| device_grouped_conv_fwd_xdl_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_bilinear_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_comp_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_large_tensor_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_mem_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_merged_groups_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_scale_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_scaleadd_ab_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_xdl_scaleadd_scaleadd_relu_instance.hpp | [ ] | | [ ] | [ ] |
+| File | Audited | Templates Used | Converted | Agent Verified | Tested |
+|------|---------|----------------|-----------|----------------|--------|
+| device_grouped_conv_fwd_xdl_instance.hpp | [x] | Xdl | [x] | [x] | [ ] |
+| device_grouped_conv_fwd_xdl_bilinear_instance.hpp | [x] | Xdl | [x] | [x] | [ ] |
+| device_grouped_conv_fwd_xdl_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_comp_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_large_tensor_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_mem_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_merged_groups_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_outelementop_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_scale_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_scaleadd_ab_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_xdl_scaleadd_scaleadd_relu_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
 
 ### WMMA Files
 
-| File | Audited | Templates Used | Converted | Tested |
-|------|---------|----------------|-----------|--------|
-| device_grouped_conv_fwd_wmma_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_bilinear_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_large_tensor_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_outelementop_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_scale_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_scaleadd_ab_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_scaleadd_scaleadd_relu_instance.hpp | [ ] | | [ ] | [ ] |
-| device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instance.hpp | [ ] | | [ ] | [ ] |
+| File | Audited | Templates Used | Converted | Agent Verified | Tested |
+|------|---------|----------------|-----------|----------------|--------|
+| device_grouped_conv_fwd_wmma_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_bilinear_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_binary_outelementop_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_dynamic_op_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_large_tensor_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_outelementop_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_scale_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_scaleadd_ab_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_scaleadd_scaleadd_relu_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
+| device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
 
 ### DL Files
 
-| File | Audited | Templates Used | Converted | Tested |
-|------|---------|----------------|-----------|--------|
-| device_grouped_conv_fwd_dl_instance.hpp | [ ] | | [ ] | [ ] |
+| File | Audited | Templates Used | Converted | Agent Verified | Tested |
+|------|---------|----------------|-----------|----------------|--------|
+| device_grouped_conv_fwd_dl_instance.hpp | [ ] | | [ ] | [ ] | [ ] |
 
 ### Checklist Legend
 
 - **Audited**: Source file reviewed to identify all template classes used
 - **Templates Used**: List template classes found (e.g., `Xdl`, `XdlV3`, `Wmma`, `WmmaV3`, `XdlLargeTensor`, `Dl`)
 - **Converted**: Factory file fully converted (both Stage 1 and Stage 2 complete)
+- **Agent Verified**: Conversion verified by an agent following the Agent Verification process (see above)
 - **Tested**: Static tests added and compilation verified
 
 ### Stage Tracking (Optional Detail)
