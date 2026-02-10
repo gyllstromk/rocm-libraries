@@ -1934,29 +1934,43 @@ def _get_schedule_320x192x64_16bit(kernel, useLDSTr, TLDS):
         }
         syncCode = syncTable[1::2]
         nglshift = nllshift = 16
-    elif isTN(kernel) and TLDS==1:
+    elif isTN(kernel) and useLDSTr and TLDS==1:
+        kernel["SwapGlobalReadOrder"] = True
+        # Note: A/B Global read orders are swapped
+        # i.e. GRA contains GR for B
         optSchedule = {
-            'SYNC'  : [[-1, 12, 12, 59, 59]],
-            'GRIncA': [[0, 0, 0, 1, 1, 1, 2, 2, 2]],
-            'GRIncB': [[3, 3, 3, 4, 4, 4, 5, 5, 5]],
-            'LRA0'  : [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
-            'LRB0'  : [[18, 19, 20, 21, 22, 23]],
-            'GRA'   : [[13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 54, 54, 55, 55, 56, 56, 57, 57, 58, 58]],
-            'GRB'   : [[72, 72, 77, 77, 82, 82, 86, 86, 91, 91, 96, 96]],
-            'LRA1'  : [[60, 61, 62, 63, 64, 65, 66, 67, 68, 69]],
-            'LRB1'  : [[100, 110, 111, 112, 113, 114]],
-            'LRSA'  : [[58]],
-            'LRSB'  : [[58]],
-            'LWSA'  : [[96]],
-            'LWSB'  : [[96]],
+            'SYNC'  : [[-1, 4, 16, 16, 50, 50, 59, 59, 82, 82]],
+            'GRIncA': [[0, 0, 1, 1, 2, 2, 3, 3, 4]],
+            'GRIncB': [[5, 5, 6, 6, 7, 7, 8, 8, 9]],
+            'LRB0'  : [[0, 2, 4, 6, 8, 10],
+                       [1, 3, 5, 7, 9, 11]],
+            'LRA0'  : [[12, 14, 32, 34, 36, 38, 40, 42, 44, 46],
+                       [13, 15, 33, 35, 37, 39, 41, 43, 45, 47]],
+            'GRA'   : [[16, 16, 18, 18, 20, 20, 22, 22, 24, 25, 28, 29],
+                       [17, 17, 19, 19, 21, 21, 23, 23, 26, 27, 30, 31]],
+            'GRB'   : [[50, 50, 52, 52, 54, 54, 70, 71, 74, 75, 78, 79, 101, 102, 105, 106, 109, 110, 113, 114],
+                       [51, 51, 53, 53, 55, 55, 72, 73, 76, 77, 80, 81, 103, 104, 107, 108, 111, 112, 115, 116]],
+            'LRB1'  : [[60, 62, 64, 66, 68, 70],
+                       [61, 63, 65, 67, 69, 72]],
+            'LRA1'  : [[82, 84, 86, 88, 90, 92, 94, 96, 98, 100],
+                       [83, 85, 87, 89, 91, 93, 95, 97, 99, 101]],
+            'LRSA'  : [[48]],
+            'LRSB'  : [[49]],
+            'LWSA'  : [[72]],
+            'LWSB'  : [[73]],
             'LCC'   : [[119, 119]],
         }
         
         syncCode = [
-            SWaitCnt(dscnt=5, vlcnt=-1, vscnt=-1, comment="wait for prior local read local write old=0, new=5 newLW=0 newLR=5 for iteration == 0") ,
-            SWaitCnt(dscnt=12, vlcnt=-1, vscnt=-1, comment="wait for prior local read local write") ,
+            SWaitCnt(dscnt=2, vlcnt=-1, vscnt=-1, comment="wait for prior local read local write old=0, new=5 newLW=0 newLR=5 for iteration == 0") ,
+            SWaitCnt(dscnt=2, vlcnt=-1, vscnt=-1, comment="wait for prior local read local write old=0, new=5 newLW=0 newLR=5 for iteration == 0") ,
+            SWaitCnt(dscnt=2, vlcnt=-1, vscnt=-1, comment="wait for prior local read local write") ,
             SBarrier(comment="") ,
-            SWaitCnt(dscnt=0, vlcnt=10, vscnt=-1, comment="wait for prior local read local write old=0, new=0 newLW=0 newLR=0") ,
+            SWaitCnt(dscnt=0, vlcnt=-1, vscnt=-1, comment="wait for prior local read local write old=0, new=0 newLW=0 newLR=0") ,
+            SBarrier(comment="") ,
+            SWaitCnt(dscnt=-1, vlcnt=19, vscnt=-1, comment="wait for prior local read local write old=0, new=0 newLW=0 newLR=0") ,
+            SBarrier(comment="") ,
+            SWaitCnt(dscnt=-1, vlcnt=12, vscnt=-1, comment="wait for prior local read local write old=0, new=0 newLW=0 newLR=0") ,
             SBarrier(comment="") ,
         ]
         nglshift = nllshift = 16
