@@ -1,0 +1,37 @@
+// Copyright (c) Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include <miopen/ck_builder/kernel_instantiation.hpp>
+#include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_wmma_instance.hpp>
+
+namespace miopen {
+namespace conv {
+namespace ck_builder {
+namespace instance {
+
+using DeviceOp = ck::tensor_operation::device::BaseOperator;
+
+void add_device_grouped_conv2d_fwd_wmma_gnhwc_gkyxc_gnhwk_i8_oddc_instances(
+    std::vector<std::unique_ptr<DeviceOp>>& instances)
+{
+    namespace ckb = ck_tile::builder;
+    using namespace factories::grouped_conv_fwd;
+
+    // Layout aliases
+    constexpr auto GNHWC = ckb::TensorLayout::GNHWC;
+    constexpr auto GKYXC = ckb::TensorLayout::GKYXC;
+    constexpr auto GNHWK = ckb::TensorLayout::GNHWK;
+
+    // Specialization aliases
+    constexpr auto ConvFwdOddC = ckb::ConvSpecialization::ODD_C;
+
+    add_device_operation_instances<
+        device_grouped_conv_fwd_wmma_i8_instances<0>(
+            2, GNHWC, GKYXC, {}, GNHWK, ConvFwdOddC)
+    >(instances);
+}
+
+} // namespace instance
+} // namespace ck_builder
+} // namespace conv
+} // namespace miopen
