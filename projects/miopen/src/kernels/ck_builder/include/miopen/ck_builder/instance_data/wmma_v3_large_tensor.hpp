@@ -73,8 +73,8 @@ constexpr int DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor(
     ckb::PipelineScheduler loop_scheduler = ckb::PipelineScheduler::INTRAWAVE,
     ckb::PipelineVersion pipeline_version = ckb::PipelineVersion::V1,
     // 46-47. Compute data types
-    ckb::DataType input_compute_type = ckb::DataType::UNDEFINED,
-    ckb::DataType weight_compute_type = ckb::DataType::UNDEFINED)
+    ckb::DataType input_compute_type = ckb::DataType::UNDEFINED_DATA_TYPE,
+    ckb::DataType weight_compute_type = ckb::DataType::UNDEFINED_DATA_TYPE)
 {
     // Use dependent false to ensure error only triggers on instantiation
     static_assert(NumDTensor != NumDTensor,
