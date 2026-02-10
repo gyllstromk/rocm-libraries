@@ -1,0 +1,79 @@
+// Copyright (c) Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include <miopen/ck_builder/kernel_instantiation.hpp>
+#include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_xdl_merged_groups_instance.hpp>
+
+namespace miopen {
+namespace conv {
+namespace ck_builder {
+namespace instance {
+
+using DeviceOp = ck::tensor_operation::device::BaseOperator;
+
+// Compilation parameters for in[n, hi, wi, g, c] * wei[g, k, y, x, c] = out[n, ho, wo, g, k]
+void add_device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_f16_instances(
+    std::vector<std::unique_ptr<DeviceOp>>& instances)
+{
+    namespace ckb = ck_tile::builder;
+    using namespace factories::grouped_conv_fwd;
+
+    // Layout aliases
+    constexpr auto NHWGC = ckb::TensorLayout::NHWGC;
+    constexpr auto GKYXC = ckb::TensorLayout::GKYXC;
+    constexpr auto NHWGK = ckb::TensorLayout::NHWGK;
+
+    // Specialization aliases
+    constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
+    constexpr auto ConvFwd3x3    = ckb::ConvSpecialization::FILTER_3x3;
+
+    // TODO: gfx950 runtime check needed - use _2x instances on gfx950
+    // Non-V3 instances (non-gfx950 path)
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
+    >(instances);
+
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
+    >(instances);
+
+    // V3 instances (non-gfx950 path)
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
+    >(instances);
+
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
+    >(instances);
+
+    // TODO: gfx950 path - Non-V3 2x instances
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
+    >(instances);
+
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
+    >(instances);
+
+    // TODO: gfx950 path - V3 2x instances
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
+    >(instances);
+
+    add_device_operation_instances<
+        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
+    >(instances);
+}
+
+} // namespace instance
+} // namespace ck_builder
+} // namespace conv
+} // namespace miopen
