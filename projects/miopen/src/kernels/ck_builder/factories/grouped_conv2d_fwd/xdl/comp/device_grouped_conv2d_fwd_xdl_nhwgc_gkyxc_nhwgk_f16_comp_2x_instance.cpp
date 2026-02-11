@@ -3,6 +3,7 @@
 
 #include <miopen/ck_builder/kernel_instantiation.hpp>
 #include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_xdl_comp_instance.hpp>
+#include <miopen/ck_builder/device_prop.hpp>
 #include "ck/library/tensor_operation_instance/gpu/grouped_convolution_forward.hpp"
 
 namespace miopen {
@@ -43,18 +44,20 @@ void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f16_comp_2x_instances(
     constexpr auto ConvFwd1x1S1P0 = ckb::ConvSpecialization::FILTER_1X1_STRIDE1_PAD0;
     constexpr auto ConvFwdOddC    = ckb::ConvSpecialization::ODD_C;
 
-    // TODO: gfx950 runtime check needed
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
+    if(miopen::get_device_name() == "gfx950")
+    {
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0)>(instances);
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0)>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0)>(instances);
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0)>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)>(instances);
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)>(instances);
+    }
 }
 
 } // namespace instance

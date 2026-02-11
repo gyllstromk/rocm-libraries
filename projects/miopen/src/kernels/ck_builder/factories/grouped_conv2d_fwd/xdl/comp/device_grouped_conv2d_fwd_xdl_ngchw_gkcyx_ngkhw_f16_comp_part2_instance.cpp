@@ -3,6 +3,7 @@
 
 #include <miopen/ck_builder/kernel_instantiation.hpp>
 #include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_xdl_comp_instance.hpp>
+#include <miopen/ck_builder/device_prop.hpp>
 #include "ck/library/tensor_operation_instance/gpu/grouped_convolution_forward.hpp"
 
 namespace miopen {
@@ -29,8 +30,9 @@ using DeviceOp = ck::tensor_operation::device::DeviceGroupedConvFwdMultipleABD<
 void add_device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_comp_part2_instances(
     std::vector<std::unique_ptr<DeviceOp>>& /*instances*/)
 {
-    // TODO: should only run when device != gfx950
     // These instances are currently disabled in CK upstream to improve compilation time
+    if(miopen::get_device_name() != "gfx950")
+    {
 #if 0
     namespace ckb = ck_tile::builder;
     using namespace factories::grouped_conv_fwd;
@@ -48,6 +50,7 @@ void add_device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_comp_part2_instance
             2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)
     >(instances);
 #endif
+    }
 }
 
 } // namespace instance

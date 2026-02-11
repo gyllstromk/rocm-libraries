@@ -3,6 +3,7 @@
 
 #include <miopen/ck_builder/kernel_instantiation.hpp>
 #include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_xdl_merged_groups_instance.hpp>
+#include <miopen/ck_builder/device_prop.hpp>
 #include "ck/library/tensor_operation_instance/gpu/grouped_convolution_forward.hpp"
 
 namespace miopen {
@@ -41,34 +42,40 @@ void add_device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_bf16_inst
     // TODO: FILTER_3x3 specialization needs ck_builder ConvSpecialization enum support
     constexpr auto ConvFwd3x3 = ckb::ConvSpecialization::FILTER_3x3;
 
-    // TODO: gfx950 runtime check needed - use _2x instances on gfx950
-    // Non-V3 instances (non-gfx950 path)
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
+    if(miopen::get_device_name() == "gfx950")
+    {
+        // Non-V3 2x instances
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances_2x<
+            0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances_2x<
+            0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
 
-    // V3 instances (non-gfx950 path)
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
+        // V3 2x instances
+        add_device_operation_instances<
+            device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances_2x<0>(
+                2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
+        add_device_operation_instances<
+            device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances_2x<0>(
+                2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
+    }
+    else
+    {
+        // Non-V3 instances
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    // TODO: gfx950 path - Non-V3 2x instances
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances_2x<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_instances_2x<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
+        // V3 instances
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances<
+            0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    // TODO: gfx950 path - V3 2x instances
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances_2x<
-        0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
-
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances_2x<
-        0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances<
+            0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
+    }
 }
 
 } // namespace instance
