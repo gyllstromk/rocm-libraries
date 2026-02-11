@@ -3,7 +3,7 @@
 
 #include "ck_builder_shared.hpp"
 
-#include <miopen/ck_builder/factories/grouped_conv_2d_fwd_multiple_abd.hpp>
+#include <miopen/ck_builder/factories/grouped_convolution_forward.hpp>
 
 #include <ck_tile/builder/conv_builder.hpp>
 #include <ck_tile/builder/reflect/conv_description.hpp>
