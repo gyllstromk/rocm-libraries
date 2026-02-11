@@ -126,7 +126,7 @@ struct TensorDescriptor
 
 struct XdlSignature
 {
-    int spatial_dim;
+    std::size_t spatial_dim;
     ckb::ConvDirection direction;
     TensorDescriptor input;
     TensorDescriptor weight;
