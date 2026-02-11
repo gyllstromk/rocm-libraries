@@ -131,7 +131,6 @@ constexpr auto filter_array_by_modulo()
     return result;
 }
 
-
 } // namespace instance
 } // namespace ck_builder
 } // namespace conv

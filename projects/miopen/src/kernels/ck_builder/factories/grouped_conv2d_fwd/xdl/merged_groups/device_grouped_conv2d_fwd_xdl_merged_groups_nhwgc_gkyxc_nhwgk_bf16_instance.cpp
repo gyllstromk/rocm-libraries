@@ -39,7 +39,6 @@ void add_device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_bf16_inst
 
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
-    // TODO: FILTER_3x3 specialization needs ck_builder ConvSpecialization enum support
     constexpr auto ConvFwd3x3 = ckb::ConvSpecialization::FILTER_3x3;
 
     if(miopen::get_device_name() == "gfx950")
