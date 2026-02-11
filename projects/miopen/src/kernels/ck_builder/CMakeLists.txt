@@ -1,6 +1,8 @@
 # Copyright (c) Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
+include(cmake/ShardInstantiation.cmake)
+
 # Grouped Conv2D Forward - DL (4 files)
 set(GROUPED_CONV2D_FWD_DL_SOURCES
     factories/grouped_conv2d_fwd/dl/device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f16_instance.cpp
@@ -89,15 +91,13 @@ set(GROUPED_CONV2D_FWD_WMMA_LARGE_TENSOR_SOURCES
     factories/grouped_conv2d_fwd/wmma/large_tensor/device_grouped_conv2d_fwd_wmma_cshufflev3_large_tensor_nhwgc_gkyxc_nhwgk_f16_instance.cpp
 )
 
-# Grouped Conv2D Forward - XDL Base
+# Grouped Conv2D Forward - XDL Base (bf16/f16 sharded separately)
 set(GROUPED_CONV2D_FWD_XDL_SOURCES
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_bf16_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f16_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f32_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_16x16_instance.cpp
-    factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_16x16_instance.cpp
-    factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f32_16x16_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f32_instance.cpp
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkyxc_ngkhw_bf16_instance.cpp
@@ -115,7 +115,7 @@ set(GROUPED_CONV2D_FWD_XDL_SOURCES
     factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_instance.cpp
 )
 
-# Grouped Conv2D Forward - XDL MEM (16 files)
+# Grouped Conv2D Forward - XDL MEM (14 files, int8 inter/intra sharded separately)
 set(GROUPED_CONV2D_FWD_XDL_MEM_SOURCES
     factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_mem_inter_instance.cpp
     factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_mem_intra_instance.cpp
@@ -133,8 +133,49 @@ set(GROUPED_CONV2D_FWD_XDL_MEM_SOURCES
     factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f32_mem_intra_instance.cpp
     factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f32_tf32_mem_inter_instance.cpp
     factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f32_tf32_mem_intra_instance.cpp
-    factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_inter_instance.cpp
-    factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_intra_instance.cpp
+)
+
+# Sharded instantiations for large instance files
+set(GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
+generate_sharded_instantiations(
+    INSTANCES_NAME device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_instances
+    TEMPLATE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_instance.in
+    NUM_SHARDS 16
+    SRC_LIST GROUPED_CONV2D_FWD_XDL_SHARDED_SOURCES
+    OUTPUT_DIR ${GENERATED_DIR}/xdl
+)
+
+generate_sharded_instantiations(
+    INSTANCES_NAME device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_instances
+    TEMPLATE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/factories/grouped_conv2d_fwd/xdl/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_instance.in
+    NUM_SHARDS 16
+    SRC_LIST GROUPED_CONV2D_FWD_XDL_SHARDED_SOURCES
+    OUTPUT_DIR ${GENERATED_DIR}/xdl
+)
+
+generate_sharded_instantiations(
+    INSTANCES_NAME device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_comp_instances
+    TEMPLATE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/factories/grouped_conv2d_fwd/xdl/comp/device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_comp_instance.in
+    NUM_SHARDS 16
+    SRC_LIST GROUPED_CONV2D_FWD_XDL_SHARDED_SOURCES
+    OUTPUT_DIR ${GENERATED_DIR}/xdl/comp
+)
+
+generate_sharded_instantiations(
+    INSTANCES_NAME device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_inter_instances
+    TEMPLATE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_inter_instance.in
+    NUM_SHARDS 21
+    SRC_LIST GROUPED_CONV2D_FWD_XDL_SHARDED_SOURCES
+    OUTPUT_DIR ${GENERATED_DIR}/xdl/mem
+)
+
+generate_sharded_instantiations(
+    INSTANCES_NAME device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_intra_instances
+    TEMPLATE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/factories/grouped_conv2d_fwd/xdl/mem/device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_intra_instance.in
+    NUM_SHARDS 21
+    SRC_LIST GROUPED_CONV2D_FWD_XDL_SHARDED_SOURCES
+    OUTPUT_DIR ${GENERATED_DIR}/xdl/mem
 )
 
 add_library(ck_builder STATIC
@@ -157,6 +198,9 @@ add_library(ck_builder STATIC
     ${GROUPED_CONV2D_FWD_XDL_LARGE_TENSOR_SOURCES}
     ${GROUPED_CONV2D_FWD_XDL_MEM_SOURCES}
     ${GROUPED_CONV2D_FWD_XDL_MERGED_GROUPS_SOURCES}
+
+    # Sharded sources (generated at configure time)
+    ${GROUPED_CONV2D_FWD_XDL_SHARDED_SOURCES}
 )
 set_target_properties(ck_builder PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_definitions(ck_builder PRIVATE -DCK_EXPERIMENTAL_BUILDER)

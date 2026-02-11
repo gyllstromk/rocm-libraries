@@ -24,9 +24,11 @@ using DeviceOp = ck::tensor_operation::device::DeviceGroupedConvFwdMultipleABD<
     ck::tensor_operation::element_wise::PassThrough,
     ck::tensor_operation::element_wise::PassThrough>;
 
-// Compilation parameters for in[n, hi, wi, g, c] * wei[g, k, y, x, c] = out[n, ho, wo, g, k]
-void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_intra_instances(
-    std::vector<std::unique_ptr<DeviceOp>>& instances)
+// Type alias used by generated shard/caller files
+using @INSTANCES@ = std::vector<std::unique_ptr<DeviceOp>>;
+
+template <std::size_t NumShards, std::size_t ShardIndex>
+void add_@INSTANCES@_shard(@INSTANCES@& instances)
 {
     namespace ckb = ck_tile::builder;
     using namespace factories::grouped_conv_fwd;
@@ -40,19 +42,23 @@ void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_mem_intra_instance
     constexpr auto ConvFwd1x1S1P0 = ckb::ConvSpecialization::FILTER_1X1_STRIDE1_PAD0;
     constexpr auto ConvFwdOddC    = ckb::ConvSpecialization::ODD_C;
 
-    constexpr auto Intrawave = ckb::PipelineScheduler::INTRAWAVE;
+    constexpr auto Interwave = ckb::PipelineScheduler::INTERWAVE;
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, Intrawave)>(instances);
+    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, Interwave),
+        NumShards, ShardIndex>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0, Intrawave)>(instances);
+    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0, Interwave),
+        NumShards, ShardIndex>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, Intrawave)>(instances);
+    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, Interwave),
+        NumShards, ShardIndex>(instances);
 
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC, Intrawave)>(instances);
+    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC, Interwave),
+        NumShards, ShardIndex>(instances);
 }
 
 } // namespace instance

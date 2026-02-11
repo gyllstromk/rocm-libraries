@@ -102,6 +102,43 @@ concat(const std::array<T, N1>& a, const std::array<T, N2>& b, const std::array<
 {
     return concat(concat2(a, b), rest...);
 }
+// Counts elements where (index % Shards == ShardIndex).
+template <std::size_t Shards, std::size_t ShardIndex, std::size_t N>
+constexpr std::size_t count_modulo_elements()
+{
+    static_assert(ShardIndex < Shards, "ShardIndex must be less than Shards");
+    std::size_t count = 0;
+    for(std::size_t i = ShardIndex; i < N; i += Shards)
+        ++count;
+    return count;
+}
+
+// Compile-time array filter analogous to CK's filter_tuple_by_modulo_t.
+// Selects elements at indices: ShardIndex, ShardIndex+Shards, ShardIndex+2*Shards, ...
+template <auto arr, std::size_t Shards, std::size_t ShardIndex>
+constexpr auto filter_array_by_modulo()
+{
+    using T                         = typename array_traits<decltype(arr)>::value_type;
+    constexpr std::size_t N         = array_traits<decltype(arr)>::size;
+    constexpr std::size_t FilteredN = count_modulo_elements<Shards, ShardIndex, N>();
+
+    std::array<T, FilteredN> result{};
+    std::size_t out_idx = 0;
+    for(std::size_t i = ShardIndex; i < N; i += Shards)
+    {
+        result[out_idx++] = arr[i];
+    }
+    return result;
+}
+
+// Convenience wrapper: filters a constexpr array by shard and instantiates the resulting subset.
+template <auto arr, std::size_t Shards, std::size_t ShardIndex, typename DeviceOp>
+void add_device_operation_instances_shard(std::vector<std::unique_ptr<DeviceOp>>& kernels)
+{
+    constexpr auto filtered = filter_array_by_modulo<arr, Shards, ShardIndex>();
+    add_device_operation_instances<filtered>(kernels);
+}
+
 } // namespace instance
 } // namespace ck_builder
 } // namespace conv
