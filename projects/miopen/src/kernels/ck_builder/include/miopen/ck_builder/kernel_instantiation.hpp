@@ -131,13 +131,6 @@ constexpr auto filter_array_by_modulo()
     return result;
 }
 
-// Convenience wrapper: filters a constexpr array by shard and instantiates the resulting subset.
-template <auto arr, std::size_t Shards, std::size_t ShardIndex, typename DeviceOp>
-void add_device_operation_instances_shard(std::vector<std::unique_ptr<DeviceOp>>& kernels)
-{
-    constexpr auto filtered = filter_array_by_modulo<arr, Shards, ShardIndex>();
-    add_device_operation_instances<filtered>(kernels);
-}
 
 } // namespace instance
 } // namespace ck_builder

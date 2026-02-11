@@ -41,9 +41,10 @@ void add_@INSTANCES@_shard(@INSTANCES@& instances)
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
 
-    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_bf16_comp_instances<0>(
-        2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault),
-        NumShards, ShardIndex>(instances);
+    add_device_operation_instances<filter_array_by_modulo<
+        device_grouped_conv_fwd_xdl_bf16_comp_instances<0>(
+            2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault),
+        NumShards, ShardIndex>()>(instances);
 }
 
 } // namespace instance

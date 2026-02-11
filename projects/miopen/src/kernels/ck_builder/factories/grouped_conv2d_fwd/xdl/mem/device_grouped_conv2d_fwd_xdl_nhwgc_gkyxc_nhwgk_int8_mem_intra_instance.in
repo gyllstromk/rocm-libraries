@@ -44,21 +44,25 @@ void add_@INSTANCES@_shard(@INSTANCES@& instances)
 
     constexpr auto Intrawave = ckb::PipelineScheduler::INTRAWAVE;
 
-    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, Intrawave),
-        NumShards, ShardIndex>(instances);
+    add_device_operation_instances<filter_array_by_modulo<
+        device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, Intrawave),
+        NumShards, ShardIndex>()>(instances);
 
-    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0, Intrawave),
-        NumShards, ShardIndex>(instances);
+    add_device_operation_instances<filter_array_by_modulo<
+        device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0, Intrawave),
+        NumShards, ShardIndex>()>(instances);
 
-    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, Intrawave),
-        NumShards, ShardIndex>(instances);
+    add_device_operation_instances<filter_array_by_modulo<
+        device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, Intrawave),
+        NumShards, ShardIndex>()>(instances);
 
-    add_device_operation_instances_shard<device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
-        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC, Intrawave),
-        NumShards, ShardIndex>(instances);
+    add_device_operation_instances<filter_array_by_modulo<
+        device_grouped_conv_fwd_xdl_int8_mem_instances<0>(
+            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC, Intrawave),
+        NumShards, ShardIndex>()>(instances);
 }
 
 } // namespace instance
