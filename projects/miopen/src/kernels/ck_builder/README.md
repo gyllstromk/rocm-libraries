@@ -1,4 +1,4 @@
-# CK Builder MIOpen Integration
+# Composable Kernel (CK) Builder MIOpen Integration
 
 We are in the process of migrating instances from their current home inside CK (under `library/include/ck/library/tensor_operation_instance/gpu` and `library/src/tensor_operation_instance/gpu`) into MIOpen, converting them to use the CK Builder API. These instances are currently represented as std::tuples of specialized kernel template types. CK was built using a version of C++ before C++20 that did not have comprehensive support for structural non-type template parameters, so the kernel specializations are currently just large lists of positional template parameters. Some are numeric (i.e. number of dimensions) and some are types (i.e. tensor layout, data type).
 
