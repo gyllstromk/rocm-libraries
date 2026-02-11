@@ -38,10 +38,8 @@ void add_device_grouped_conv2d_fwd_wmma_nhwgc_gkyxc_nhwgk_f16_oddc_instances(
     // Specialization aliases
     constexpr auto ConvFwdOddC = ckb::ConvSpecialization::ODD_C;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_wmma_f16_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_wmma_f16_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)>(instances);
 }
 
 } // namespace instance

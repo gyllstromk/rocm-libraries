@@ -44,7 +44,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_bf16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: merged_groups instances with src_vector_dim=1 not yet supported by ck_tile builder
     // return std::array{
@@ -68,7 +68,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 merged_groups instances not yet supported by ck_tile builder
     // return std::array{
@@ -91,7 +91,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_bf16_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: merged_groups instances with mixed src_vector_dim not yet supported by ck_tile builder
     // return std::array{
@@ -119,7 +119,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_bf16_v3_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 merged_groups instances not yet supported by ck_tile builder
     // return std::array{
@@ -142,7 +142,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_f16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: merged_groups instances with src_vector_dim=1 not yet supported by ck_tile builder
     // return std::array{
@@ -165,7 +165,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 merged_groups instances not yet supported by ck_tile builder
     // return std::array{
@@ -188,7 +188,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: merged_groups instances with mixed src_vector_dim not yet supported by ck_tile builder
     // return std::array{
@@ -215,7 +215,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 merged_groups instances not yet supported by ck_tile builder
     // return std::array{
@@ -238,7 +238,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_f32_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: merged_groups instances with src_vector_dim=1 not yet supported by ck_tile builder
     // return std::array{
@@ -266,7 +266,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_f32_tf32_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: TF32 compute type is not yet supported in ckb::DataType enum
     // Also: merged_groups instances with src_vector_dim=1 not yet supported by ck_tile builder
@@ -292,7 +292,7 @@ constexpr auto device_grouped_conv_fwd_xdl_merged_groups_int8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off

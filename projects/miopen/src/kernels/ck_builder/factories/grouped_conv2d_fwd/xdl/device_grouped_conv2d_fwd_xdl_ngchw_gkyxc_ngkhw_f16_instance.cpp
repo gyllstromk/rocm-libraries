@@ -40,15 +40,11 @@ void add_device_grouped_conv2d_fwd_xdl_ngchw_gkyxc_ngkhw_f16_instances(
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
     constexpr auto ConvFwd1x1S1P0 = ckb::ConvSpecialization::FILTER_1X1_STRIDE1_PAD0;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_generic_instances<0>(
-            2, NGCHW, GKYXC, {}, NGKHW, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_generic_instances<0>(
+        2, NGCHW, GKYXC, {}, NGKHW, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_nchw_instances<0>(
-            2, NGCHW, GKYXC, {}, NGKHW, ConvFwd1x1S1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_nchw_instances<0>(
+        2, NGCHW, GKYXC, {}, NGKHW, ConvFwd1x1S1P0)>(instances);
 }
 
 } // namespace instance

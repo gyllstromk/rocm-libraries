@@ -52,11 +52,11 @@ constexpr auto device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instances(
     ckb::GemmSpecialization gemm_spec,
     ckb::DataType abc_data_type,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
-    // DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3 is not supported by CK Builder.
-    // Original instances (8 total, all using BlockGemmPipelineScheduler::Intrawave, BlockGemmPipelineVersion::v1, false):
-    // return std::array{
+    // TODO: DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3 is not supported by CK Builder.
+    // Original instances (8 total, all using BlockGemmPipelineScheduler::Intrawave,
+    // BlockGemmPipelineVersion::v1, false): return std::array{
     //     // clang-format off
     //     // generic instance
     //     DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3<NumDTensor>(spatial_dim,input_layout,weight_layout,ds_layouts,output_layout,abc_data_type,abc_data_type,WMMAV3_F32,abc_data_type,ds_types,abc_data_type,WMMAV3_PassThrough,WMMAV3_PassThrough,output_op,conv_spec,gemm_spec,256,128,128,64,8,8,16,16,2,4,{8,16,1},{1,0,2},{1,0,2},2,8,8,false,{8,16,1},{1,0,2},{1,0,2},2,8,8,false,1,1,{1,64,1,4},8,WMMAV3_Intrawave,WMMAV3_PipeV1,false),

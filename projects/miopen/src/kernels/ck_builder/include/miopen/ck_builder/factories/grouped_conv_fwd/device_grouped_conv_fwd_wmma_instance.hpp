@@ -35,7 +35,7 @@ constexpr auto device_grouped_conv_fwd_wmma_f16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -78,7 +78,7 @@ constexpr auto device_grouped_conv_fwd_wmma_i8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off

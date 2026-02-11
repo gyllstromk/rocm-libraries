@@ -43,20 +43,14 @@ void add_device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f16_instances(
     // Operation aliases
     constexpr auto PassThrough = ckb::ElementwiseOperation::PASS_THROUGH;
 
-    add_device_operation_instances<
-        device_grouped_conv2d_fwd_dl_f16_instances<0>(
-            GNHWC, GKYXC, {}, GNHWK, {}, PassThrough, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv2d_fwd_dl_f16_instances<0>(
+        GNHWC, GKYXC, {}, GNHWK, {}, PassThrough, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv2d_fwd_dl_f16_instances<0>(
-            GNHWC, GKYXC, {}, GNHWK, {}, PassThrough, ConvFwd1x1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv2d_fwd_dl_f16_instances<0>(
+        GNHWC, GKYXC, {}, GNHWK, {}, PassThrough, ConvFwd1x1P0)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv2d_fwd_dl_f16_instances<0>(
-            GNHWC, GKYXC, {}, GNHWK, {}, PassThrough, ConvFwd1x1S1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv2d_fwd_dl_f16_instances<0>(
+        GNHWC, GKYXC, {}, GNHWK, {}, PassThrough, ConvFwd1x1S1P0)>(instances);
 }
 
 } // namespace instance

@@ -41,10 +41,8 @@ void add_device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_comp_2x_instances(
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
 
     // TODO: gfx950 runtime check needed
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_bf16_comp_instances_2x<0>(
-            2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_comp_instances_2x<0>(
+        2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)>(instances);
 }
 
 } // namespace instance

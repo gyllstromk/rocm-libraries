@@ -28,7 +28,8 @@ constexpr void instantiate_kernel(std::vector<std::unique_ptr<DeviceOp>>& kernel
 // Helper function that instantiates multiple kernels using variadic templates.
 // Expands the parameter pack to call instantiate_kernel for each value.
 template <typename DeviceOp, typename T, T... values>
-constexpr void add_device_operation_instances_helper(std::vector<std::unique_ptr<DeviceOp>>& kernels)
+constexpr void
+add_device_operation_instances_helper(std::vector<std::unique_ptr<DeviceOp>>& kernels)
 {
     ((instantiate_kernel<values>(kernels)), ...);
 }
@@ -37,7 +38,7 @@ constexpr void add_device_operation_instances_helper(std::vector<std::unique_ptr
 // Uses index_sequence to unpack array elements at compile-time.
 template <typename DeviceOp, typename T, std::size_t N, std::array<T, N> arr, std::size_t... I>
 constexpr void add_device_operation_instances_impl(std::vector<std::unique_ptr<DeviceOp>>& kernels,
-                                  std::index_sequence<I...>)
+                                                   std::index_sequence<I...>)
 {
     add_device_operation_instances_helper<DeviceOp, T, arr[I]...>(kernels);
 }
@@ -62,7 +63,8 @@ constexpr void add_device_operation_instances(std::vector<std::unique_ptr<Device
 {
     using T                 = typename array_traits<decltype(arr)>::value_type;
     constexpr std::size_t N = array_traits<decltype(arr)>::size;
-    add_device_operation_instances_impl<DeviceOp, T, N, arr>(kernels, std::make_index_sequence<N>{});
+    add_device_operation_instances_impl<DeviceOp, T, N, arr>(kernels,
+                                                             std::make_index_sequence<N>{});
 }
 
 // Implementation detail for concatenating two arrays at compile-time.

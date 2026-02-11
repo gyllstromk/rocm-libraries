@@ -76,14 +76,15 @@ constexpr int DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3(
     // 47. Use thread tile transfer
     bool use_thread_tile_transfer = true,
     // 48-49. Compute data types
-    ckb::DataType input_compute_type = ckb::DataType::UNDEFINED_DATA_TYPE,
+    ckb::DataType input_compute_type  = ckb::DataType::UNDEFINED_DATA_TYPE,
     ckb::DataType weight_compute_type = ckb::DataType::UNDEFINED_DATA_TYPE,
     // 50. Groups to merge
     std::size_t num_conv_groups_to_merge = 1)
 {
     // Use dependent false to ensure error only triggers on instantiation
-    static_assert(NumDTensor != NumDTensor,
-                  "DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3 is not supported by CK Builder");
+    static_assert(
+        NumDTensor != NumDTensor,
+        "DeviceGroupedConvFwdMultipleABD_Wmma_CShuffle_V3 is not supported by CK Builder");
     return 0;
 }
 

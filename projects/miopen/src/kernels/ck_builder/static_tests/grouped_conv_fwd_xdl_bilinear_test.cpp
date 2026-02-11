@@ -12,14 +12,14 @@ namespace factories {
 namespace grouped_conv_fwd {
 
 // Test that the factory functions can be instantiated
-[[maybe_unused]] constexpr auto test_bilinear_f16 = device_grouped_conv_fwd_xdl_bilinear_f16_instances(
-    2,
-    ckb::TensorLayout::GNHWC,
-    ckb::TensorLayout::GKYXC,
-    std::array<ckb::TensorLayout, 1>{ckb::TensorLayout::GNHWK},
-    ckb::TensorLayout::GNHWK,
-    ckb::ConvSpecialization::DEFAULT
-);
+[[maybe_unused]] constexpr auto test_bilinear_f16 =
+    device_grouped_conv_fwd_xdl_bilinear_f16_instances(
+        2,
+        ckb::TensorLayout::GNHWC,
+        ckb::TensorLayout::GKYXC,
+        std::array<ckb::TensorLayout, 1>{ckb::TensorLayout::GNHWK},
+        ckb::TensorLayout::GNHWK,
+        ckb::ConvSpecialization::DEFAULT);
 
 // Verify the returned arrays have the expected size
 static_assert(test_bilinear_f16.size() == 16, "Expected 16 bilinear F16 instances");

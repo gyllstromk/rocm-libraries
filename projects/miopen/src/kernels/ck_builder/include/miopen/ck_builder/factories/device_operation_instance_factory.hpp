@@ -40,8 +40,6 @@ using E8M0PK = int32_t;
 
 using Empty_Tuple = ck::Tuple<>;
 
-using BF16_Tuple = ck::Tuple<BF16>;
-
 using F16_Tuple       = ck::Tuple<F16>;
 using F16_F16_Tuple   = ck::Tuple<F16, F16>;
 using BF16_BF16_Tuple = ck::Tuple<BF16, BF16>;
@@ -176,6 +174,6 @@ template <typename DeviceOp, typename Tag = void>
 struct DeviceOperationInstanceFactory;
 
 } // namespace instance
-} // namespace device
-} // namespace tensor_operation
-} // namespace ck
+} // namespace ck_builder
+} // namespace conv
+} // namespace miopen

@@ -38,7 +38,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -56,7 +56,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -89,7 +89,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_16x16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -110,7 +110,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -128,7 +128,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -161,7 +161,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_nchw_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: NCHW instances with src_vector_dim=1 not yet supported by ck_tile builder
     // return std::array{
@@ -192,7 +192,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_16x16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -213,7 +213,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -231,7 +231,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_tf32_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: TF32 compute type is not yet supported in ckb::DataType enum
     // return std::array{
@@ -251,7 +251,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -285,7 +285,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_tf32_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: TF32 compute type is not yet supported in ckb::DataType enum
     // return std::array{
@@ -321,7 +321,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_16x16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: F32 16x16 tile instances fail ValidABlockTransfer in ck_tile builder
     // return std::array{
@@ -343,7 +343,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_tf32_16x16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: TF32 compute type is not yet supported in ckb::DataType enum
     // return std::array{
@@ -365,7 +365,7 @@ constexpr auto device_grouped_conv_fwd_xdl_int8_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -383,7 +383,7 @@ constexpr auto device_grouped_conv_fwd_xdl_int8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -416,7 +416,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_comp_f8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
 #ifdef CK_ENABLE_FP8
     return std::array{
@@ -453,7 +453,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
 #ifdef CK_ENABLE_FP8
     return std::array{
@@ -490,7 +490,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
 #ifdef CK_ENABLE_BF8
     return std::array{
@@ -527,7 +527,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f8_bf8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
 #if defined(CK_ENABLE_FP8) && defined(CK_ENABLE_BF8)
     return std::array{
@@ -564,7 +564,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf8_f8_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
 #if defined(CK_ENABLE_FP8) && defined(CK_ENABLE_BF8)
     return std::array{

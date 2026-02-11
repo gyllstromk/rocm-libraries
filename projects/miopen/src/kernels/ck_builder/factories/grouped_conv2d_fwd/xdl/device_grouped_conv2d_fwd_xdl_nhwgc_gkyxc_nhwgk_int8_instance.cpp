@@ -42,25 +42,17 @@ void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_instances(
     constexpr auto ConvFwd1x1S1P0 = ckb::ConvSpecialization::FILTER_1X1_STRIDE1_PAD0;
     constexpr auto ConvFwdOddC    = ckb::ConvSpecialization::ODD_C;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_int8_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_int8_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_int8_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_int8_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_int8_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)>(instances);
 }
 
 } // namespace instance

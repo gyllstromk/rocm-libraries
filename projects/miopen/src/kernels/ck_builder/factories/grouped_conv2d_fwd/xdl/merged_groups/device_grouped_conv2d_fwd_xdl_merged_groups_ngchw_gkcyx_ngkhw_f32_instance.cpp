@@ -38,17 +38,13 @@ void add_device_grouped_conv2d_fwd_xdl_merged_groups_ngchw_gkcyx_ngkhw_f32_insta
 
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
-    constexpr auto ConvFwd3x3    = ckb::ConvSpecialization::FILTER_3x3;
+    constexpr auto ConvFwd3x3     = ckb::ConvSpecialization::FILTER_3x3;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f32_instances<0>(
-            2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f32_instances<0>(
+        2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f32_instances<0>(
-            2, NGCHW, GKCYX, {}, NGKHW, ConvFwd3x3)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f32_instances<0>(
+        2, NGCHW, GKCYX, {}, NGKHW, ConvFwd3x3)>(instances);
 }
 
 } // namespace instance

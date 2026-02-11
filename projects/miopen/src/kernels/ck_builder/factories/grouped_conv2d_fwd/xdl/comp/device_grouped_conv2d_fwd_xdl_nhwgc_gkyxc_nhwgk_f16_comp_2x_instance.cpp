@@ -44,25 +44,17 @@ void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f16_comp_2x_instances(
     constexpr auto ConvFwdOddC    = ckb::ConvSpecialization::ODD_C;
 
     // TODO: gfx950 runtime check needed
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC)>(instances);
 }
 
 } // namespace instance

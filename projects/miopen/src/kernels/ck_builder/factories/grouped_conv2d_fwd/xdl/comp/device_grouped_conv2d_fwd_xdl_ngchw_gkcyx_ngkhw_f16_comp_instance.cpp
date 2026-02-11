@@ -39,10 +39,8 @@ void add_device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_f16_comp_instances(
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_f16_comp_instances<0>(
-            2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_f16_comp_instances<0>(
+        2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)>(instances);
 }
 
 } // namespace instance

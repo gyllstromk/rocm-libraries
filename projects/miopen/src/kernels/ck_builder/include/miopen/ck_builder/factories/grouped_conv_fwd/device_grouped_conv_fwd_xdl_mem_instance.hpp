@@ -42,7 +42,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_direct_load_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -73,7 +73,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_direct_load_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -104,7 +104,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_mem_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -144,7 +144,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_mem_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -183,7 +183,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_mem_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off
@@ -220,7 +220,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_tf32_mem_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: TF32 compute type is not yet supported in ckb::DataType enum
     // return std::array{
@@ -257,7 +257,7 @@ constexpr auto device_grouped_conv_fwd_xdl_int8_mem_instances(
     ckb::ConvSpecialization conv_spec,
     ckb::PipelineScheduler pipeline_scheduler,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     return std::array{
         // clang-format off

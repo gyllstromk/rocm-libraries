@@ -64,21 +64,21 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
     AComputeType,
     BComputeType>>
 {
-    using DeviceOp =
-        ck::tensor_operation::device::DeviceGroupedConvFwdMultipleABD<NumDimSpatial,
-                                        InLayout,
-                                        WeiLayout,
-                                        Empty_Tuple,
-                                        OutLayout,
-                                        InDataType,
-                                        WeiDataType,
-                                        Empty_Tuple,
-                                        OutDataType,
-                                        ck::tensor_operation::element_wise::PassThrough,
-                                        ck::tensor_operation::element_wise::PassThrough,
-                                        ck::tensor_operation::element_wise::PassThrough,
-                                        AComputeType,
-                                        BComputeType>;
+    using DeviceOp = ck::tensor_operation::device::DeviceGroupedConvFwdMultipleABD<
+        NumDimSpatial,
+        InLayout,
+        WeiLayout,
+        Empty_Tuple,
+        OutLayout,
+        InDataType,
+        WeiDataType,
+        Empty_Tuple,
+        OutDataType,
+        ck::tensor_operation::element_wise::PassThrough,
+        ck::tensor_operation::element_wise::PassThrough,
+        ck::tensor_operation::element_wise::PassThrough,
+        AComputeType,
+        BComputeType>;
 
     static auto GetInstances()
     {
@@ -97,9 +97,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_dl_gnhwc_gkyxc_gnhwk_f16_instances(op_ptrs);
             }
@@ -118,9 +118,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_dl_nhwgc_gkyxc_nhwgk_f16_instances(op_ptrs);
             }
@@ -143,9 +143,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv1d_fwd_xdl_gnwc_gkxc_gnwk_f16_instances(op_ptrs);
             }
@@ -183,9 +183,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_xdl_gnhwc_gkyxc_gnhwk_f16_instances(op_ptrs);
             }
@@ -247,9 +247,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
 #endif
             }
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f16_instances(op_ptrs);
                 add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_f16_16x16_instances(op_ptrs);
@@ -334,9 +334,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_xdl_merged_groups_ngchw_gkcyx_ngkhw_f16_instances(
                     op_ptrs);
@@ -388,9 +388,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_xdl_ngchw_gkyxc_ngkhw_f16_instances(op_ptrs);
             }
@@ -429,9 +429,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv3d_fwd_xdl_gndhwc_gkzyxc_gndhwk_f16_instances(op_ptrs);
             }
@@ -504,8 +504,8 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 
 #ifdef CK_ENABLE_FP8
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType, ck::f8_t> &&
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> && is_same_v<AComputeType, ck::f8_t> &&
                          is_same_v<BComputeType, ck::f8_t>)
             {
                 add_device_grouped_conv3d_fwd_xdl_ndhwgc_gkzyxc_ndhwgk_f16_comp_f8_instances(
@@ -544,9 +544,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv3d_fwd_xdl_ndhwgc_gkzyxc_ndhwgk_f16_instances(op_ptrs);
                 add_device_grouped_conv3d_fwd_xdl_ndhwgc_gkzyxc_ndhwgk_f16_16x16_instances(op_ptrs);
@@ -613,9 +613,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
             }
 #endif
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv3d_fwd_xdl_merged_groups_ngcdhw_gkczyx_ngkdhw_f16_instances(
                     op_ptrs);
@@ -666,9 +666,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
                      is_same_v<WeiLayout, GKYXC> && is_same_v<OutLayout, GNHWK>)
         {
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_wmma_gnhwc_gkyxc_gnhwk_f16_instances(op_ptrs);
                 add_device_grouped_conv2d_fwd_wmma_gnhwc_gkyxc_gnhwk_f16_1x1p0_instances(op_ptrs);
@@ -693,9 +693,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
                      is_same_v<WeiLayout, GKYXC> && is_same_v<OutLayout, NHWGK>)
         {
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_wmma_nhwgc_gkyxc_nhwgk_f16_instances(op_ptrs);
                 add_device_grouped_conv2d_fwd_wmma_nhwgc_gkyxc_nhwgk_f16_1x1p0_instances(op_ptrs);
@@ -720,9 +720,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
                      is_same_v<WeiLayout, GKZYXC> && is_same_v<OutLayout, GNDHWK>)
         {
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv3d_fwd_wmma_gndhwc_gkzyxc_gndhwk_f16_instances(op_ptrs);
                 add_device_grouped_conv3d_fwd_wmma_gndhwc_gkzyxc_gndhwk_f16_1x1p0_instances(
@@ -750,9 +750,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
                      is_same_v<WeiLayout, GKZYXC> && is_same_v<OutLayout, NDHWGK>)
         {
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv3d_fwd_wmma_ndhwgc_gkzyxc_ndhwgk_f16_instances(op_ptrs);
                 add_device_grouped_conv3d_fwd_wmma_ndhwgc_gkzyxc_ndhwgk_f16_1x1p0_instances(
@@ -783,9 +783,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
                      is_same_v<WeiLayout, GKYXC> && is_same_v<OutLayout, NHWGK>)
         {
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv2d_fwd_wmma_cshufflev3_nhwgc_gkyxc_nhwgk_f16_instances_part1(
                     op_ptrs);
@@ -830,9 +830,9 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
                      is_same_v<WeiLayout, GKZYXC> && is_same_v<OutLayout, NDHWGK>)
         {
 #ifdef CK_ENABLE_FP16
-            if constexpr(is_same_v<InDataType,ck::half_t> && is_same_v<WeiDataType,ck::half_t> &&
-                         is_same_v<OutDataType,ck::half_t> && is_same_v<AComputeType,ck::half_t> &&
-                         is_same_v<BComputeType,ck::half_t>)
+            if constexpr(is_same_v<InDataType, ck::half_t> && is_same_v<WeiDataType, ck::half_t> &&
+                         is_same_v<OutDataType, ck::half_t> &&
+                         is_same_v<AComputeType, ck::half_t> && is_same_v<BComputeType, ck::half_t>)
             {
                 add_device_grouped_conv3d_fwd_wmma_cshufflev3_ndhwgc_gkzyxc_ndhwgk_f16_instances_part1(
                     op_ptrs);
@@ -873,7 +873,6 @@ struct DeviceOperationInstanceFactory<ck::tensor_operation::device::DeviceGroupe
 };
 
 } // namespace instance
-} // namespace device
-} // namespace tensor_operation
-} // namespace ck
-
+} // namespace ck_builder
+} // namespace conv
+} // namespace miopen

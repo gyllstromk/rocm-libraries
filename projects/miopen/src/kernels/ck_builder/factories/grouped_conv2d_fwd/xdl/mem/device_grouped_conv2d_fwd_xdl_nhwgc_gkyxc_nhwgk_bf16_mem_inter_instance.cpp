@@ -42,25 +42,17 @@ void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_bf16_mem_inter_instance
 
     constexpr auto Interwave = ckb::PipelineScheduler::INTERWAVE;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, Interwave)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, Interwave)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0, Interwave)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1P0, Interwave)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, Interwave)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, Interwave)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC, Interwave)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdOddC, Interwave)>(instances);
 }
 
 } // namespace instance

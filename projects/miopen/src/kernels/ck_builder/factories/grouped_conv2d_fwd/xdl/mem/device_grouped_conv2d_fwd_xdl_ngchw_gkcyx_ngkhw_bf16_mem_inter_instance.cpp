@@ -39,10 +39,8 @@ void add_device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_mem_inter_instance
 
     constexpr auto Interwave = ckb::PipelineScheduler::INTERWAVE;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
-            2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault, Interwave)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_mem_instances<0>(
+        2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault, Interwave)>(instances);
 }
 
 } // namespace instance

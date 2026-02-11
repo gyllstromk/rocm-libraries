@@ -38,52 +38,36 @@ void add_device_grouped_conv2d_fwd_xdl_merged_groups_nhwgc_gkyxc_nhwgk_f16_insta
 
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
-    constexpr auto ConvFwd3x3    = ckb::ConvSpecialization::FILTER_3x3;
+    constexpr auto ConvFwd3x3     = ckb::ConvSpecialization::FILTER_3x3;
 
     // TODO: gfx950 runtime check needed - use _2x instances on gfx950
     // Non-V3 instances (non-gfx950 path)
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
 
     // V3 instances (non-gfx950 path)
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
 
     // TODO: gfx950 path - Non-V3 2x instances
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
 
     // TODO: gfx950 path - V3 2x instances
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_merged_groups_f16_v3_instances_2x<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwd3x3)>(instances);
 }
 
 } // namespace instance

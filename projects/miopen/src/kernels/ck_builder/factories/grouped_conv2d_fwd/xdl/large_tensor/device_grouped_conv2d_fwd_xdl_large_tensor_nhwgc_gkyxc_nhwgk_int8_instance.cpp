@@ -39,10 +39,8 @@ void add_device_grouped_conv2d_fwd_xdl_large_tensor_nhwgc_gkyxc_nhwgk_int8_insta
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_xdl_large_tensor_int8_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_xdl_large_tensor_int8_instances<0>(
+        2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault)>(instances);
 }
 
 } // namespace instance

@@ -37,7 +37,7 @@ constexpr auto device_grouped_conv_fwd_wmma_large_tensor_f16_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // UNSUPPORTED: DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor
     // Original CK source has 1 instance (F16, blocksize=64)
@@ -53,7 +53,7 @@ constexpr auto device_grouped_conv_fwd_wmma_large_tensor_f16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // UNSUPPORTED: DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor
     // Original CK source has 5 instances (F16, blocksizes 256/128)
@@ -69,7 +69,7 @@ constexpr auto device_grouped_conv_fwd_wmma_large_tensor_bf16_generic_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // UNSUPPORTED: DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor
     // Original CK source has 1 instance (BF16, blocksize=64)
@@ -85,7 +85,7 @@ constexpr auto device_grouped_conv_fwd_wmma_large_tensor_bf16_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // UNSUPPORTED: DeviceGroupedConvFwdMultipleD_Wmma_CShuffle_V3_Large_Tensor
     // Original CK source has 5 instances (BF16, blocksizes 256/128)

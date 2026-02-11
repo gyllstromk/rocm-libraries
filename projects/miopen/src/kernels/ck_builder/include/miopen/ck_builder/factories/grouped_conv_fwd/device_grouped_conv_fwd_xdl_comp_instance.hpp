@@ -45,7 +45,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_comp_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -65,7 +65,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_comp_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -97,7 +97,7 @@ constexpr auto device_grouped_conv_fwd_xdl_bf16_comp_instances_part2(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -123,7 +123,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_comp_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -143,7 +143,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_comp_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -164,7 +164,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f16_comp_instances_part2(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -196,7 +196,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_comp_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -219,7 +219,7 @@ constexpr auto device_grouped_conv_fwd_xdl_f32_tf32_comp_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // Also: TF32 compute type is not yet supported in ckb::DataType enum
@@ -244,7 +244,7 @@ constexpr auto device_grouped_conv_fwd_xdl_int8_comp_instances_2x(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -264,7 +264,7 @@ constexpr auto device_grouped_conv_fwd_xdl_int8_comp_instances(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{
@@ -285,7 +285,7 @@ constexpr auto device_grouped_conv_fwd_xdl_int8_comp_instances_part2(
     ckb::TensorLayout output_layout,
     ckb::ConvSpecialization conv_spec,
     const std::array<ckb::DataType, NumDTensor>& ds_types = {},
-    ckb::ElementwiseOperation output_op = ckb::ElementwiseOperation::PASS_THROUGH)
+    ckb::ElementwiseOperation output_op                   = ckb::ElementwiseOperation::PASS_THROUGH)
 {
     // TODO: V3 comp instances not yet supported by ck_tile builder (ValidCBlockTransfer fails)
     // return std::array{

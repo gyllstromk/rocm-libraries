@@ -38,21 +38,17 @@ void add_device_grouped_conv2d_fwd_wmma_cshufflev3_wave_transfer_nhwgc_gkyxc_nhw
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
     constexpr auto ConvFwd1x1S1P0 = ckb::ConvSpecialization::FILTER_1X1_STRIDE1_PAD0;
-    constexpr auto GemmMNKPadding  = ckb::GemmSpecialization::MNKPadding;
-    constexpr auto GemmDefault     = ckb::GemmSpecialization::Default;
+    constexpr auto GemmMNKPadding = ckb::GemmSpecialization::MNKPadding;
+    constexpr auto GemmDefault    = ckb::GemmSpecialization::Default;
 
     // Data type aliases
     constexpr auto BF16 = ckb::DataType::BF16;
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, GemmMNKPadding, BF16)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instances<
+        0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwdDefault, GemmMNKPadding, BF16)>(instances);
 
-    add_device_operation_instances<
-        device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instances<0>(
-            2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, GemmDefault, BF16)
-    >(instances);
+    add_device_operation_instances<device_grouped_conv_fwd_wmma_cshufflev3_wave_transfer_instances<
+        0>(2, NHWGC, GKYXC, {}, NHWGK, ConvFwd1x1S1P0, GemmDefault, BF16)>(instances);
 }
 
 } // namespace instance

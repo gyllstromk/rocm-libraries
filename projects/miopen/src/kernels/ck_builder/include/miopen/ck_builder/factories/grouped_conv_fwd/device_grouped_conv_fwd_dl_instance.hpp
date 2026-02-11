@@ -25,8 +25,9 @@ constexpr auto DL_PassThrough = ckb::ElementwiseOperation::PASS_THROUGH;
 constexpr auto DL_GemmMNKPadding = ckb::GemmSpecialization::MNKPadding;
 
 // DL factory functions: 7 template parameters become function parameters
-// Original CK template: device_grouped_conv2d_fwd_dl_f16_instances<InLayout, WeiLayout, DsLayout, OutLayout, DsDatatype, CDEElementOp, ConvSpec>
-// Note: DL factories do NOT have NDimSpatial as a template parameter (hardcoded to 2)
+// Original CK template: device_grouped_conv2d_fwd_dl_f16_instances<InLayout, WeiLayout, DsLayout,
+// OutLayout, DsDatatype, CDEElementOp, ConvSpec> Note: DL factories do NOT have NDimSpatial as a
+// template parameter (hardcoded to 2)
 template <std::size_t NumDTensor = 0>
 constexpr auto device_grouped_conv2d_fwd_dl_f16_instances(
     ckb::TensorLayout input_layout,
