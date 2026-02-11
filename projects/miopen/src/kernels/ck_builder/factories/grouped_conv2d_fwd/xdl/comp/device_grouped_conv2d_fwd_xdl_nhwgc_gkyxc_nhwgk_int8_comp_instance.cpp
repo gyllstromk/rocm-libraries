@@ -3,13 +3,26 @@
 
 #include <miopen/ck_builder/kernel_instantiation.hpp>
 #include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_xdl_comp_instance.hpp>
+#include "ck/library/tensor_operation_instance/gpu/grouped_convolution_forward.hpp"
 
 namespace miopen {
 namespace conv {
 namespace ck_builder {
 namespace instance {
 
-using DeviceOp = ck::tensor_operation::device::BaseOperator;
+using DeviceOp = ck::tensor_operation::device::DeviceGroupedConvFwdMultipleABD<
+    2,
+    ck::tensor_layout::convolution::NHWGC,
+    ck::tensor_layout::convolution::GKYXC,
+    ck::Tuple<>,
+    ck::tensor_layout::convolution::NHWGK,
+    int8_t,
+    int8_t,
+    ck::Tuple<>,
+    int8_t,
+    ck::tensor_operation::element_wise::PassThrough,
+    ck::tensor_operation::element_wise::PassThrough,
+    ck::tensor_operation::element_wise::PassThrough>;
 
 // Compilation parameters for in[n, hi, wi, g, c] * wei[g, k, y, x, c] = out[n, ho, wo, g, k]
 void add_device_grouped_conv2d_fwd_xdl_nhwgc_gkyxc_nhwgk_int8_comp_instances(

@@ -3,13 +3,26 @@
 
 #include <miopen/ck_builder/kernel_instantiation.hpp>
 #include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_dl_instance.hpp>
+#include "ck/library/tensor_operation_instance/gpu/grouped_convolution_forward.hpp"
 
 namespace miopen {
 namespace conv {
 namespace ck_builder {
 namespace instance {
 
-using DeviceOp = ck::tensor_operation::device::BaseOperator;
+using DeviceOp = ck::tensor_operation::device::DeviceGroupedConvFwdMultipleABD<
+    2,
+    ck::tensor_layout::convolution::NHWGC,
+    ck::tensor_layout::convolution::GKYXC,
+    ck::Tuple<>,
+    ck::tensor_layout::convolution::NHWGK,
+    float,
+    float,
+    ck::Tuple<>,
+    float,
+    ck::tensor_operation::element_wise::PassThrough,
+    ck::tensor_operation::element_wise::PassThrough,
+    ck::tensor_operation::element_wise::PassThrough>;
 
 void add_device_grouped_conv2d_fwd_dl_nhwgc_gkyxc_nhwgk_f32_instances(
     std::vector<std::unique_ptr<DeviceOp>>& instances)
