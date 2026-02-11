@@ -55,13 +55,10 @@ void add_@INSTANCES@_shard(@INSTANCES@& instances)
         2, NGCHW, GKCYX, {}, NGKHW, ConvFwd1x1S1P0),
         NumShards, ShardIndex>(instances);
 
-    // TODO: f16_nchw_instances with GKCYX layout triggers static_assert in ConvFwdXdlFactory
-    // (A_BLOCK_TRANSFER.src_vector_dim == 1, expected 2). Original CK used filter_tuple_by_modulo_t
-    // sharding which may have filtered incompatible instances. Needs investigation.
-    // add_device_operation_instances_shard<
-    //     device_grouped_conv_fwd_xdl_f16_nchw_instances<0>(
-    //         2, NGCHW, GKCYX, {}, NGKHW, ConvFwd1x1S1P0),
-    //     NumShards, ShardIndex>(instances);
+    add_device_operation_instances_shard<
+        device_grouped_conv_fwd_xdl_f16_nchw_instances<0>(
+            2, NGCHW, GKCYX, {}, NGKHW, ConvFwd1x1S1P0),
+        NumShards, ShardIndex>(instances);
 }
 
 } // namespace instance

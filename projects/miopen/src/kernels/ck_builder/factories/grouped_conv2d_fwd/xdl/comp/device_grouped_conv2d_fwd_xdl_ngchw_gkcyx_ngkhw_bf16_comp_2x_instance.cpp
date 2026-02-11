@@ -3,6 +3,7 @@
 
 #include <miopen/ck_builder/kernel_instantiation.hpp>
 #include <miopen/ck_builder/factories/grouped_conv_fwd/device_grouped_conv_fwd_xdl_comp_instance.hpp>
+#include <miopen/ck_builder/device_prop.hpp>
 #include "ck/library/tensor_operation_instance/gpu/grouped_convolution_forward.hpp"
 
 namespace miopen {
@@ -40,9 +41,11 @@ void add_device_grouped_conv2d_fwd_xdl_ngchw_gkcyx_ngkhw_bf16_comp_2x_instances(
     // Specialization aliases
     constexpr auto ConvFwdDefault = ckb::ConvSpecialization::DEFAULT;
 
-    // TODO: gfx950 runtime check needed
-    add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_comp_instances_2x<0>(
-        2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)>(instances);
+    if(miopen::get_device_name() == "gfx950")
+    {
+        add_device_operation_instances<device_grouped_conv_fwd_xdl_bf16_comp_instances_2x<0>(
+            2, NGCHW, GKCYX, {}, NGKHW, ConvFwdDefault)>(instances);
+    }
 }
 
 } // namespace instance
