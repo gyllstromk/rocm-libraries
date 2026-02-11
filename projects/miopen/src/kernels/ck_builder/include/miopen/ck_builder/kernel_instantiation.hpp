@@ -102,6 +102,7 @@ concat(const std::array<T, N1>& a, const std::array<T, N2>& b, const std::array<
 {
     return concat(concat2(a, b), rest...);
 }
+
 // Counts elements where (index % Shards == ShardIndex).
 template <std::size_t Shards, std::size_t ShardIndex, std::size_t N>
 constexpr std::size_t count_modulo_elements()
@@ -109,7 +110,9 @@ constexpr std::size_t count_modulo_elements()
     static_assert(ShardIndex < Shards, "ShardIndex must be less than Shards");
     std::size_t count = 0;
     for(std::size_t i = ShardIndex; i < N; i += Shards)
+    {
         ++count;
+    }
     return count;
 }
 
