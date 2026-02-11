@@ -2154,7 +2154,7 @@ def _get_schedule_320x192x64_16bit(kernel, useLDSTr, TLDS):
         }
         syncCode = syncTable[1::2]
         nglshift = nllshift = 16
-    elif isTN(kernel) and useLDSTr and TLDS==1:
+    elif isTN(kernel) and TLDS==1:
         kernel["SwapGlobalReadOrder"] = True
         # Note: A/B Global read orders are swapped
         # i.e. GRA contains GR for B
